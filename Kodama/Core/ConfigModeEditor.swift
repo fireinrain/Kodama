@@ -60,6 +60,10 @@ enum ConfigModeEditor {
                 lines[index] = marker + trimmed
             } else if trimmed.hasPrefix("tun-addr") {
                 hasTunAddr = true
+                // An empty tun-addr is as good as none: put the default in.
+                if trimmed.range(of: #"tun-addr\s*=\s*\"\s*\""#, options: .regularExpression) != nil {
+                    lines[index] = "tun-addr = \"\(defaultTunAddr)\""
+                }
             }
         }
         if !hasTunAddr {

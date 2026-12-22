@@ -166,7 +166,7 @@ struct MenuView: View {
         } label: {
             Label(tr("运行模式：") + tr(controller.modeText), systemImage: "arrow.left.arrow.right")
         }
-        .disabled(controller.isRunning || controller.isBusy)
+        .disabled(controller.isBusy)
     }
 
     private var exitMenu: some View {

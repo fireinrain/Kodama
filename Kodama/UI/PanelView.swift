@@ -29,12 +29,20 @@ struct PanelView: View {
 
     @State private var formSection = 0
     @State private var configPane = 0
+    @State private var clashText = ""
+    @State private var clashResult: ClashImportResult?
+    @State private var clashNote: String?
+    @State private var clashSourceDir: String?
+    @AppStorage("lastSubscriptionURL") private var importURL = ""
+    @State private var importFormat: RuleSourceFormat = .auto
+    @State private var importingRules = false
     @State private var fields: [String: ConfigValue] = [:]
     @State private var fieldEdits: [String: ConfigValue] = [:]
     @State private var numberEdits: [String: String] = [:]
     @State private var listAdditions: [String: String] = [:]
     @State private var fieldsNote: String?
     @State private var rules: [NameRule] = []
+    @State private var ruleFilter = ""
     @State private var durationEdits: [String: String] = [:]
     @State private var subURL = ""
     @State private var subInfo: SubscriptionInfo?
@@ -96,7 +104,8 @@ struct PanelView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         // A menu-bar app is not activated when a SwiftUI window opens; this
         // brings the panel forward instead of leaving it behind other apps.
-        .background(WindowActivation())
+        // Normal level, so Mission Control still shows it.
+        .background(WindowActivation(floating: false))
         .onAppear {
             // Safety net: if a menu tracking notification was missed, opening
             // the panel must not leave the figures frozen.
@@ -154,18 +163,187 @@ struct PanelView: View {
             Picker("", selection: $configPane) {
                 Text(tr("表单")).tag(0)
                 Text(tr("原始 TOML")).tag(1)
+                Text(tr("迁移")).tag(2)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
             .frame(width: 220)
             .padding(.horizontal, 20)
             .padding(.bottom, 8)
-            if configPane == 0 {
-                fieldsForm
-            } else {
-                configEditor
+            switch configPane {
+            case 0: fieldsForm
+            case 2: migrateView
+            default: configEditor
             }
         }
+    }
+
+    // MARK: - Migrating Clash / Mihomo rules
+
+    private var migrateView: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Text(tr("从 Clash / Mihomo / sing-box 导入规则"))
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                Picker("", selection: $importFormat) {
+                    ForEach(RuleSourceFormat.allCases, id: \.self) { Text($0.title) }
+                }
+                .labelsHidden()
+                .frame(width: 130)
+                Button(tr("选择文件…")) { openClashFile() }
+                Button(tr("解析并预览")) { convertClash() }
+                    .disabled(clashText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+
+            HStack(spacing: 8) {
+                TextField("https://…/subscribe", text: $importURL)
+                    .textFieldStyle(.roundedBorder)
+                Button(tr("导入订阅")) { Task { await importSubscriptionRules() } }
+                    .disabled(importURL.trimmingCharacters(in: .whitespaces).isEmpty || importingRules)
+                if importingRules { ProgressView().controlSize(.small) }
+            }
+
+            TextEditor(text: $clashText)
+                .font(.system(size: 11, design: .monospaced))
+                .frame(height: 90)
+                .padding(6)
+                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
+
+            if let clashNote {
+                Text(clashNote)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+            }
+
+            if let result = clashResult {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("\(tr("规则")) \(result.rules.count) · \(tr("直连网段")) \(result.directCIDRs.count) · Lane \(result.lanes.count) · \(tr("不支持")) \(result.unsupported.count)")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+
+                        Text(result.toml)
+                            .font(.system(size: 11, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(8)
+                            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+
+                        if !result.unsupported.isEmpty {
+                            Text(tr("不支持、需要手动处理："))
+                                .font(.system(size: 11, weight: .semibold))
+                            ForEach(result.unsupported, id: \.self) { line in
+                                Text("• \(line)")
+                                    .font(.system(size: 10, design: .monospaced))
+                                    .foregroundStyle(.orange)
+                            }
+                        }
+                        ForEach(result.notes, id: \.self) { line in
+                            Text("· \(line)")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+
+                        HStack(spacing: 8) {
+                            Button(tr("应用到表单")) { applyClash(result) }
+                                .disabled(!controller.isRunning)
+                            Button(tr("复制 TOML")) {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString(result.toml, forType: .string)
+                            }
+                        }
+                        .padding(.top, 2)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+        .padding(20)
+        // Without this the VStack has no flexible child before a preview
+        // exists, so SwiftUI centres it and leaves a blank band above the sign.
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func openClashFile() {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        if panel.runModal() == .OK, let url = panel.url {
+            clashText = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            clashNote = url.lastPathComponent
+            clashSourceDir = url.deletingLastPathComponent().path
+            clashResult = nil
+        }
+    }
+
+    private func convertClash() {
+        let text = SubscriptionFetcher.decodeBase64IfAny(clashText)
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.hasPrefix("{"),
+           let config = SingBoxImporter.parse(text) {
+            clashResult = SingBoxImporter.convert(config)
+            clashNote = tr("已按 sing-box 解析，请检查下面的预览。")
+        } else if trimmed.contains("rules:") || trimmed.contains("proxies:") || trimmed.contains("proxy-groups:") {
+            let config = ClashImporter.parse(text)
+            clashResult = ClashImporter.convert(config, baseDir: clashSourceDir)
+            clashNote = tr("已按 Clash / Mihomo 解析，请检查下面的预览。")
+        } else if !text.isEmpty && text != clashText {
+            clashText = text
+            convertClash()
+            return
+        } else {
+            clashResult = nil
+            clashNote = tr("无法识别内容：需要 Clash YAML 或 sing-box JSON。")
+        }
+    }
+
+    private func importSubscriptionRules() async {
+        importingRules = true
+        defer { importingRules = false }
+        do {
+            let text = try await SubscriptionFetcher.fetch(importURL, format: importFormat)
+            clashText = text
+            clashNote = tr("订阅已下载，请检查后解析。")
+            clashResult = nil
+            convertClash()
+        } catch {
+            clashNote = error.localizedDescription
+        }
+    }
+
+    /// Fills the form's pending edits with the migrated rules; the core
+    /// validates them when the form is saved.
+    private func applyClash(_ result: ClashImportResult) {
+        guard controller.isRunning else { return }
+
+        var rules = fieldEdits["route_rules"]?.stringList ?? fields["route_rules"]?.stringList ?? []
+        for rule in result.rules where !rules.contains(rule) { rules.append(rule) }
+        fieldEdits["route_rules"] = .array(rules.map { ConfigValue.string($0) })
+
+        if !result.directCIDRs.isEmpty {
+            var direct = fieldEdits["direct"]?.stringList ?? fields["direct"]?.stringList ?? []
+            for cidr in result.directCIDRs where !direct.contains(cidr) { direct.append(cidr) }
+            fieldEdits["direct"] = .array(direct.map { ConfigValue.string($0) })
+        }
+        if let domestic = result.domestic {
+            fieldEdits["domestic"] = .string(domestic)
+        }
+        if !result.lanes.isEmpty {
+            var lanes = (fieldEdits["lanes"] ?? fields["lanes"] ?? ConfigValue.object([:])).objectValue ?? [:]
+            for lane in result.lanes where lanes[lane] == nil {
+                lanes[lane] = .string(nodeChoices.first ?? "")
+            }
+            fieldEdits["lanes"] = .object(lanes)
+        }
+
+        configPane = 0
+        formSection = fieldGroups.firstIndex { $0.0 == "路由与 DNS" } ?? formSection
+        fieldsNote = tr("已填入迁移结果，请检查后点「保存」。")
     }
 
     // MARK: - Config editor
@@ -189,14 +367,27 @@ struct PanelView: View {
                     .disabled(controller.isRunning || controller.isBusy || !dirty)
             }
 
-            TextEditor(text: $toml)
-                .font(.system(size: 12, design: .monospaced))
-                .scrollContentBackground(.hidden)
-                .padding(6)
-                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
-                .disabled(controller.isRunning || controller.isBusy)
-                .onChange(of: toml) { _, _ in dirty = true }
+            Group {
+                if controller.isRunning || controller.isBusy {
+                    // Read-only, but still scrollable and selectable: a
+                    // disabled TextEditor would not scroll at all.
+                    ScrollView {
+                        Text(toml)
+                            .font(.system(size: 12, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(6)
+                    }
+                } else {
+                    TextEditor(text: $toml)
+                        .font(.system(size: 12, design: .monospaced))
+                        .scrollContentBackground(.hidden)
+                        .padding(6)
+                        .onChange(of: toml) { _, _ in dirty = true }
+                }
+            }
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
 
             HStack {
                 if controller.isRunning || controller.isBusy {
@@ -1076,6 +1267,17 @@ struct PanelView: View {
 
             if connections.isEmpty {
                 emptyRow(controller.isRunning ? tr("没有可见的连接。") : tr("启动核心后可用。"))
+                if controller.isRunning {
+                    // yamabiko's process matcher has no macOS backend
+                    // (internal/procmatch: stub on !windows && !linux), so the
+                    // core's /connections is always empty here.
+                    Text(tr("说明：macOS 上核心没有进程匹配后端，/connections 始终为空；流量请在看板或日志中查看。"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 20)
+                        .padding(.top, 6)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer()
             } else {
                 List(connections) { conn in
@@ -1118,6 +1320,16 @@ struct PanelView: View {
             VStack(alignment: .leading, spacing: 14) {
                 if let panelError { messageRow(panelError, tint: .red) }
 
+                // The rule editor is always here: it edits route.rules of the
+                // configuration, whether or not the names desk is running.
+                namesRulesEditor
+
+                if controller.mode == .proxy {
+                    Text(tr("代理模式下核心不应用分流规则；保存的规则会在网卡模式下生效。"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.orange)
+                }
+
                 if let names, names.enabled {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 104), spacing: 8)], spacing: 8) {
                         ForEach(counterRows(names.stats ?? [:]), id: \.0) { item in
@@ -1148,8 +1360,6 @@ struct PanelView: View {
                         }
                     }
 
-                    namesRulesEditor
-
                     if let recent = names.recent, !recent.isEmpty {
                         VStack(alignment: .leading, spacing: 0) {
                             sectionHeader(tr("最近的解析"), detail: "name → verdict")
@@ -1162,7 +1372,9 @@ struct PanelView: View {
                         .overlay(RoundedRectangle(cornerRadius: 10).stroke(.quaternary))
                     }
                 } else {
-                    emptyRow(tr("配置未启用 names（域名分流）。"))
+                    emptyRow(controller.isRunning
+                             ? tr("核心当前没有启用 names（域名分流）；规则仍可在上面编辑。")
+                             : tr("启动核心后可用。"))
                 }
             }
             .padding(20)
@@ -1179,36 +1391,48 @@ struct PanelView: View {
             .toggleStyle(.switch)
             .font(.system(size: 12))
 
-            ForEach($rules) { $rule in
-                HStack(spacing: 8) {
-                    Picker("", selection: $rule.kind) {
-                        ForEach(NameRule.kinds, id: \.self) { Text($0) }
-                    }
-                    .labelsHidden()
-                    .frame(width: 96)
-                    TextField(rule.kind == "list" ? "cn.txt · https://…" : "example.com", text: $rule.value)
-                        .textFieldStyle(.roundedBorder)
-                    Picker("", selection: $rule.verdict) {
-                        ForEach(verdictChoices, id: \.self) { Text($0) }
-                    }
-                    .labelsHidden()
-                    .frame(width: 100)
-                    Button {
-                        rules.removeAll { $0.id == rule.id }
-                    } label: {
-                        Image(systemName: "xmark.circle")
-                    }
-                    .buttonStyle(.borderless)
-                }
-            }
-
-            HStack {
+            HStack(spacing: 8) {
+                Text("\(tr("分流规则")) · \(rules.count)")
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                TextField(tr("筛选"), text: $ruleFilter)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 150)
                 Button(tr("添加规则")) {
                     rules.append(NameRule(kind: "suffix", value: "", verdict: "proxy"))
                 }
-                Spacer()
                 Button(tr("保存规则")) { Task { await saveRules() } }
                     .disabled(!controller.isRunning)
+            }
+
+            ForEach($rules) { $rule in
+                if ruleFilter.trimmingCharacters(in: .whitespaces).isEmpty
+                    || rule.value.localizedCaseInsensitiveContains(ruleFilter)
+                    || rule.verdict.localizedCaseInsensitiveContains(ruleFilter)
+                    || rule.kind.localizedCaseInsensitiveContains(ruleFilter) {
+                    HStack(spacing: 8) {
+                        Picker("", selection: $rule.kind) {
+                            ForEach(NameRule.editorKinds, id: \.self) { Text($0) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 92)
+                        TextField(rule.kind == "cidr" ? "203.0.113.0/24" : (rule.kind == "list" ? "cn.txt · https://…" : "example.com"),
+                                  text: $rule.value)
+                            .textFieldStyle(.roundedBorder)
+                        Picker("", selection: $rule.verdict) {
+                            ForEach(verdictChoices, id: \.self) { Text($0) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 100)
+                        Button {
+                            rules.removeAll { $0.id == rule.id }
+                        } label: {
+                            Image(systemName: "xmark.circle")
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
             }
         }
         .padding(12)
@@ -1307,7 +1531,7 @@ struct PanelView: View {
                         .lineLimit(2)
                 }
                 Spacer()
-                Button(tr("重新读取")) { Task { await loadFields() } }
+                Button(tr("重新读取")) { Task { await loadFields(discardEdits: true) } }
                     .disabled(!controller.isRunning)
                 Button(tr("保存")) { Task { await saveFields() } }
                     .keyboardShortcut("s")
@@ -1372,6 +1596,16 @@ struct PanelView: View {
                         Divider().padding(.leading, 14)
                     }
                     if groups[index].0 == "服务器与出口" {
+                        // node_specs and lanes are omitted by the core when
+                        // empty: still offer the editors so they can be set.
+                        if !groups[index].1.contains("node_specs") {
+                            nodeEditorSection(fieldEdits["node_specs"] ?? .array([]))
+                            Divider().padding(.leading, 14)
+                        }
+                        if !groups[index].1.contains("lanes") {
+                            laneEditor(fieldEdits["lanes"] ?? .object([:]))
+                            Divider().padding(.leading, 14)
+                        }
                         subscriptionEditor
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
@@ -2062,14 +2296,23 @@ struct PanelView: View {
         )
     }
 
-    private func loadFields() async {
+    /// Reads the form from the core. Unsaved edits are kept unless
+    /// `discardEdits` is set (the explicit Reload button), so switching tabs
+    /// or re-opening the panel does not lose them.
+    private func loadFields(discardEdits: Bool = false) async {
         guard controller.isRunning else { return }
         do {
             fields = try await api.configFields()
-            fieldEdits = [:]
-            numberEdits = [:]
-            durationEdits = [:]
-            fieldsNote = nil
+            if discardEdits {
+                fieldEdits = [:]
+                numberEdits = [:]
+                durationEdits = [:]
+                fieldsNote = nil
+            } else if !fieldEdits.isEmpty {
+                fieldsNote = tr("有未保存的修改，已保留；点「重新读取」可放弃。")
+            } else {
+                fieldsNote = nil
+            }
             await loadSubscription()
         } catch {
             fieldsNote = error.localizedDescription
@@ -2211,39 +2454,50 @@ struct PanelView: View {
     }
 }
 
-/// A route.rules line read as a rule about names (port of namespage.dart).
+/// A route.rules line as an editable rule: name rules (suffix/domain/keyword/
+/// list,verdict) and address rules (cidr,verdict).
 struct NameRule: Identifiable, Equatable {
     let id = UUID()
-    var kind: String   // suffix, domain, keyword, list
+    var kind: String   // suffix, domain, keyword, list, cidr
     var value: String
     var verdict: String // direct, proxy, block, or a lane's name
 
-    static let kinds = ["suffix", "domain", "keyword", "list"]
+    static let editorKinds = ["suffix", "domain", "keyword", "list", "cidr"]
     static let verdicts = ["direct", "proxy", "block"]
     private static let aliases = [
         "domain-suffix": "suffix", "full": "domain",
         "domain-keyword": "keyword", "reject": "block",
     ]
 
-    /// Null for a rule about addresses, which the editor leaves as it is.
     static func parse(_ line: String) -> NameRule? {
-        let parts = line.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
-        guard parts.count == 3 else { return nil }
-        var kind = parts[0].trimmingCharacters(in: .whitespaces).lowercased()
+        let parts = line.split(separator: ",", omittingEmptySubsequences: false)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+        if parts.count == 2 {
+            return NameRule(kind: "cidr", value: parts[0], verdict: parts[1])
+        }
+        guard parts.count >= 3 else { return nil }
+        var kind = parts[0].lowercased()
         kind = aliases[kind] ?? kind
-        guard kinds.contains(kind) else { return nil }
-        var verdict = parts[2].trimmingCharacters(in: .whitespaces).lowercased()
+        guard editorKinds.contains(kind), kind != "cidr" else { return nil }
+        var verdict = parts[2].lowercased()
         verdict = aliases[verdict] ?? verdict
-        return NameRule(kind: kind, value: parts[1].trimmingCharacters(in: .whitespaces), verdict: verdict)
+        return NameRule(kind: kind, value: parts[1], verdict: verdict)
     }
 
-    var line: String { "\(kind),\(value.trimmingCharacters(in: .whitespaces)),\(verdict)" }
+    var line: String {
+        kind == "cidr"
+            ? "\(value.trimmingCharacters(in: .whitespaces)),\(verdict)"
+            : "\(kind),\(value.trimmingCharacters(in: .whitespaces)),\(verdict)"
+    }
 
-    /// route.rules with its name rules replaced; address rules keep their place, first.
+    /// The edited rules replace the old ones; lines that are not rules (and
+    /// rules of other kinds) keep their place, first.
     static func merge(_ existing: [String], _ rules: [NameRule]) -> [String] {
-        let addressRules = existing.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty && parse($0) == nil }
-        let nameRules = rules.filter { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }.map(\.line)
-        return addressRules + nameRules
+        let kept = existing.filter { line in
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            return !trimmed.isEmpty && parse(line) == nil
+        }
+        return kept + rules.filter { !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }.map(\.line)
     }
 }
 
@@ -2287,4 +2541,3 @@ struct SocksLink {
         return host == "127.0.0.1" || host == "::1"
     }
 }
-

@@ -16,6 +16,8 @@
 		A00000000000000000000026 /* ConfigInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000017 /* ConfigInspector.swift */; };
 		A00000000000000000000043 /* ConfigModeEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000042 /* ConfigModeEditor.swift */; };
 		A00000000000000000000047 /* FieldCatalog.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000046 /* FieldCatalog.swift */; };
+		A0000000000000000000004B /* ClashImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000004A /* ClashImporter.swift */; };
+		A0000000000000000000004D /* RuleImporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000004C /* RuleImporter.swift */; };
 		A00000000000000000000049 /* PanelStrings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000048 /* PanelStrings.swift */; };
 		A00000000000000000000045 /* PanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000044 /* PanelView.swift */; };
 		A00000000000000000000027 /* MenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000018 /* MenuView.swift */; };
@@ -44,6 +46,8 @@
 		A00000000000000000000017 /* ConfigInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigInspector.swift; sourceTree = "<group>"; };
 		A00000000000000000000042 /* ConfigModeEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigModeEditor.swift; sourceTree = "<group>"; };
 		A00000000000000000000046 /* FieldCatalog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FieldCatalog.swift; sourceTree = "<group>"; };
+		A0000000000000000000004A /* ClashImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClashImporter.swift; sourceTree = "<group>"; };
+		A0000000000000000000004C /* RuleImporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleImporter.swift; sourceTree = "<group>"; };
 		A00000000000000000000048 /* PanelStrings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelStrings.swift; sourceTree = "<group>"; };
 		A00000000000000000000044 /* PanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PanelView.swift; sourceTree = "<group>"; };
 		A00000000000000000000018 /* MenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuView.swift; sourceTree = "<group>"; };
@@ -105,6 +109,8 @@
 				A00000000000000000000017 /* ConfigInspector.swift */,
 				A00000000000000000000042 /* ConfigModeEditor.swift */,
 				A00000000000000000000046 /* FieldCatalog.swift */,
+				A0000000000000000000004A /* ClashImporter.swift */,
+				A0000000000000000000004C /* RuleImporter.swift */,
 				A0000000000000000000001D /* CoreManagerTypes.swift */,
 				A0000000000000000000001E /* CoreBinaryStore.swift */,
 				A0000000000000000000001F /* CoreReleaseFetcher.swift */,
@@ -208,6 +214,8 @@
 				A00000000000000000000026 /* ConfigInspector.swift in Sources */,
 				A00000000000000000000043 /* ConfigModeEditor.swift in Sources */,
 				A00000000000000000000047 /* FieldCatalog.swift in Sources */,
+				A0000000000000000000004B /* ClashImporter.swift in Sources */,
+				A0000000000000000000004D /* RuleImporter.swift in Sources */,
 				A00000000000000000000049 /* PanelStrings.swift in Sources */,
 				A00000000000000000000045 /* PanelView.swift in Sources */,
 				A00000000000000000000027 /* MenuView.swift in Sources */,

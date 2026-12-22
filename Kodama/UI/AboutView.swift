@@ -4,6 +4,11 @@ import SwiftUI
 /// LSUIElement apps are not activated automatically when a SwiftUI WindowGroup
 /// opens. This grabs the hosting NSWindow and brings it forward explicitly.
 struct WindowActivation: NSViewRepresentable {
+    /// Floating windows stay above other apps, but Mission Control and
+    /// Exposé leave them out (they seem to vanish on a four-finger swipe).
+    /// The main panel keeps the normal level; small panels keep floating.
+    var floating: Bool = true
+
     func makeNSView(context: Context) -> NSView {
         let view = NSView()
         DispatchQueue.main.async {
@@ -11,10 +16,7 @@ struct WindowActivation: NSViewRepresentable {
             // `makeKeyAndOrderFront` is a no-op here: an LSUIElement app cannot
             // become frontmost. `orderFrontRegardless` lifts the window above
             // other apps' windows without forcing activation.
-            // An accessory app cannot become frontmost, so a normal-level
-            // window still lands behind the active app. Floating level keeps
-            // the panel visible above other apps until it is closed.
-            window.level = .floating
+            window.level = floating ? .floating : .normal
             window.orderFrontRegardless()
             window.makeKey()
             NSApp.activate(ignoringOtherApps: true)
