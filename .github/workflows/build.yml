@@ -86,6 +86,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Kodama-macos-${{ matrix.arch }}
+          if-no-files-found: error
           path: |
             Kodama-macos-${{ matrix.arch }}.zip
             Kodama-macos-${{ matrix.arch }}.zip.sha256
@@ -102,7 +103,11 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      - name: List release assets
+        run: ls -lh dist
       - name: Publish release assets
         uses: softprops/action-gh-release@v2
         with:
+          token: ${{ secrets.GITHUB_TOKEN }}
           files: dist/*
+          fail_on_unmatched_files: true
