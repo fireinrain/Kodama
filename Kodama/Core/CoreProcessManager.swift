@@ -327,7 +327,7 @@ final class CoreProcessManager {
             }
         } else {
             // Adopted or elevated core: wait for the control plane to disappear.
-            for _ in 0..<25 {
+            for _ in 0..<50 {
                 if !(await client.healthz()) { break }
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
@@ -431,6 +431,17 @@ final class CoreProcessManager {
 
     func restart(configPath: String, mode: CoreMode = .proxy) async throws {
         await stop()
+        // The old core (root, in adapter mode) can outlive POST /quit for a
+        // moment; starting the next one while its ports are held makes it
+        // exit at once. Wait for the control plane, then refuse if it lingers.
+        for _ in 0..<50 {
+            if !(await client.healthz()) { break }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        if await client.healthz() {
+            throw CoreManagerError.invalidConfig(
+                L("核心还没有退出（控制端口仍被占用）；请稍后重试，或在终端停止它"))
+        }
         try? await Task.sleep(nanoseconds: 400_000_000)
         try await start(configPath: configPath, mode: mode)
     }

@@ -9,7 +9,7 @@ final class Settings {
 
     static var defaultConfigTemplate: String {
         """
-    # \(L("Kodama 默认配置模板（代理模式，无需管理员权限）"))
+    # \(L("Kodama 默认配置模板"))
     # \(L("请先修改 password / exits 为你自己的 tsubasa 服务信息，然后再启动。"))
 
     password = "CHANGE_ME_TO_YOUR_SHARED_SECRET"
@@ -100,7 +100,11 @@ final class Settings {
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         }
         if !fm.fileExists(atPath: url.path) {
-            try? Self.defaultConfigTemplate.write(to: url, atomically: true, encoding: .utf8)
+            var template = Self.defaultConfigTemplate
+            if runMode == .tun {
+                template = ConfigModeEditor.tunVariant(of: template)
+            }
+            try? template.write(to: url, atomically: true, encoding: .utf8)
         }
         return url
     }
