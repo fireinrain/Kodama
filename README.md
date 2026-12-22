@@ -79,7 +79,7 @@ YAMABIKO_SRC=/path/to/yamabiko ./scripts/update-bundled-core.sh
 
 脚本输出到 `Kodama/Resources/Core/yamabiko-arm64` 与 `yamabiko-x86_64`。Xcode 工程把整个 `Resources/Core` 文件夹作为 folder reference 加入 Resources 构建阶段，原样复制到 `Kodama.app/Contents/Resources/Core/`。
 
-GitHub Actions（`.github/workflows/build.yml`）会分别构建并上传 **x86_64 / arm64** 两个 macOS 包（各自内置对应架构的 yamabiko 核心），tag 推送时会把 zip 附到 GitHub Release。
+GitHub Actions（`.github/workflows/build.yml`）只构建**一个 universal 包**（同时含 arm64 与 x86_64，内置双架构 yamabiko 核心），tag 推送时会把 zip 及 sha256 附到 GitHub Release。
 
 ## 首次使用
 

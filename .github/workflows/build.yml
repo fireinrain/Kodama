@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       yamabiko_version:
-        description: 'yamabiko tag/version (e.g. v301.1.1) or latest'
+        description: 'yamabiko tag/version (e.g. v1.310.29) or latest'
         required: false
         default: 'latest'
 
@@ -17,20 +17,12 @@ permissions:
 
 jobs:
   build:
-    name: macOS ${{ matrix.arch }}
-    # macos-14 is retired. The arm64 image is the default; the x86_64 build uses
-    # the Intel image (macos-15-intel) so it is scheduled on matching hardware.
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            goarch: arm64
-            runner: macos-15
-          - arch: x86_64
-            goarch: amd64
-            runner: macos-15-intel
+    name: macOS universal
+    # One job builds the universal app: the Go core cross-compiles
+    # (CGO_ENABLED=0) and xcodebuild cross-compiles Swift for both ARCHS.
+    # macos-14 is retired; the Intel image also avoids the arm64 runner's
+    # capacity queue.
+    runs-on: macos-15-intel
 
     steps:
       - uses: actions/checkout@v4
@@ -50,25 +42,21 @@ jobs:
           go-version: '1.27.x'
           check-latest: true
 
-      - name: Build bundled yamabiko core (${{ matrix.arch }})
+      - name: Build bundled yamabiko cores (arm64 + amd64)
         env:
           YAMABIKO_VERSION: ${{ github.event.inputs.yamabiko_version || 'latest' }}
-          YAMABIKO_ARCHES: ${{ matrix.goarch }}
+          YAMABIKO_ARCHES: "arm64 amd64"
         run: |
           chmod +x scripts/update-bundled-core.sh
           ./scripts/update-bundled-core.sh "$YAMABIKO_VERSION"
-          # Normalize name to match app bundle expectation.
-          if [ "${{ matrix.goarch }}" = "amd64" ]; then
-            test -f Kodama/Resources/Core/yamabiko-x86_64
-          else
-            test -f Kodama/Resources/Core/yamabiko-arm64
-          fi
+          test -f Kodama/Resources/Core/yamabiko-x86_64
+          test -f Kodama/Resources/Core/yamabiko-arm64
 
-      - name: Build Kodama (${{ matrix.arch }})
+      - name: Build Kodama (universal)
         run: |
           xcodebuild -project Kodama.xcodeproj -scheme Kodama \
             -configuration Release -destination 'platform=macOS' \
-            ARCHS='${{ matrix.arch }}' ONLY_ACTIVE_ARCH=NO \
+            ARCHS='arm64 x86_64' ONLY_ACTIVE_ARCH=NO \
             -derivedDataPath build/DerivedData \
             CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY='-' \
             build
@@ -78,18 +66,22 @@ jobs:
           set -euo pipefail
           APP="build/DerivedData/Build/Products/Release/Kodama.app"
           test -d "$APP"
-          ditto -c -k --sequesterRsrc --keepParent "$APP" "Kodama-macos-${{ matrix.arch }}.zip"
-          shasum -a 256 "Kodama-macos-${{ matrix.arch }}.zip" > "Kodama-macos-${{ matrix.arch }}.zip.sha256"
-          ls -lh "Kodama-macos-${{ matrix.arch }}.zip"
+          # Fail loudly if the universal slices are missing.
+          lipo -archs "$APP/Contents/MacOS/Kodama" | tee /tmp/archs
+          grep -q arm64 /tmp/archs
+          grep -q x86_64 /tmp/archs
+          ditto -c -k --sequesterRsrc --keepParent "$APP" Kodama-macos-universal.zip
+          shasum -a 256 Kodama-macos-universal.zip > Kodama-macos-universal.zip.sha256
+          ls -lh Kodama-macos-universal.zip
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Kodama-macos-${{ matrix.arch }}
+          name: Kodama-macos-universal
           if-no-files-found: error
           path: |
-            Kodama-macos-${{ matrix.arch }}.zip
-            Kodama-macos-${{ matrix.arch }}.zip.sha256
+            Kodama-macos-universal.zip
+            Kodama-macos-universal.zip.sha256
 
   release:
     name: Attach to GitHub Release
