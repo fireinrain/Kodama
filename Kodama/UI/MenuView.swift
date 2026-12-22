@@ -49,6 +49,13 @@ struct MenuView: View {
             Divider()
             Button {
                 openWindow(id: "panel")
+                // An already-open window stays behind other apps: bring it up.
+                DispatchQueue.main.async {
+                    NSApp.activate(ignoringOtherApps: true)
+                    NSApp.windows
+                        .first { $0.identifier?.rawValue.contains("panel") == true }?
+                        .makeKeyAndOrderFront(nil)
+                }
             } label: {
                 Label(tr("面板"), systemImage: "rectangle.grid.1x2")
             }
