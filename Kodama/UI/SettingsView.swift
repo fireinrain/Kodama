@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
@@ -7,6 +8,8 @@ struct SettingsView: View {
     @Environment(Settings.self) private var settings
 
     @AppStorage("panelLang") private var langRaw = PanelLang.zh.rawValue
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var loginNote: String?
     private var lang: PanelLang { PanelLang(rawValue: langRaw) ?? .zh }
     private func tr(_ zh: String) -> String { PanelStrings.tr(zh, language: lang) }
 
@@ -169,6 +172,26 @@ struct SettingsView: View {
                     .onChange(of: settings.showDockIcon) { _, show in
                         NSApp.setActivationPolicy(show ? .regular : .accessory)
                     }
+
+                Toggle(tr("开机时启动"), isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) { _, enabled in
+                        do {
+                            if enabled {
+                                try SMAppService.mainApp.register()
+                            } else {
+                                try SMAppService.mainApp.unregister()
+                            }
+                            loginNote = nil
+                        } catch {
+                            loginNote = error.localizedDescription
+                            launchAtLogin = SMAppService.mainApp.status == .enabled
+                        }
+                    }
+                if let loginNote {
+                    Text(loginNote)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.red)
+                }
             }
 
             Section {

@@ -22,6 +22,7 @@ struct PanelView: View {
     @State private var socks: SocksKeys?
     @State private var qrImages: [String: NSImage] = [:]
     @State private var newKeyName = ""
+    @State private var newLaneName = ""
     @State private var nameQuery = ""
     @State private var nameTry: NameTry?
     @State private var panelError: String?
@@ -73,7 +74,7 @@ struct PanelView: View {
                 Text(tr("域名")).tag(2)
                 Text(tr("连接")).tag(3)
                 Text(tr("设备")).tag(4)
-                Text(tr("配置")).tag(5)
+                Text(tr("设置")).tag(5)
                 Text(tr("日志")).tag(6)
             }
             .pickerStyle(.segmented)
@@ -297,13 +298,21 @@ struct PanelView: View {
                     }
                 }
                 .frame(maxWidth: .infinity)
-                if status?.stats?.secured == true {
-                    Image(systemName: "checkmark.shield")
-                        .font(.system(size: 20))
-                        .foregroundStyle(lineColor)
-                        .help(tr("本次会话使用后量子密钥（ML-KEM-768）"))
-                } else {
-                    Color.clear.frame(width: 20, height: 20)
+                VStack(alignment: .trailing, spacing: 6) {
+                    Button {
+                        Task { await controller.toggle() }
+                    } label: {
+                        Label(controller.isRunning ? tr("停止核心") : tr("启动核心"),
+                              systemImage: controller.isRunning ? "stop.circle" : "play.circle")
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(controller.isBusy)
+                    if status?.stats?.secured == true {
+                        Image(systemName: "checkmark.shield")
+                            .font(.system(size: 18))
+                            .foregroundStyle(lineColor)
+                            .help(tr("本次会话使用后量子密钥（ML-KEM-768）"))
+                    }
                 }
             }
             .padding(.horizontal, 20)
@@ -576,14 +585,14 @@ struct PanelView: View {
         if name == controller.currentExit { return "◎" }
         guard let node = node(for: name) else { return "○" }
         if !node.ok { return "✕" }
-        return node.rttMs > 300 ? "△" : "○"
+        return node.rttMs >= 400 ? "△" : "○"
     }
 
     private func markColor(for name: String) -> Color {
         if name == controller.currentExit { return .green }
         guard let node = node(for: name) else { return .secondary }
         if !node.ok { return .red }
-        return node.rttMs > 300 ? .orange : .secondary
+        return node.rttMs >= 400 ? .orange : .secondary
     }
 
     private func node(for name: String) -> Node? {
@@ -1093,6 +1102,13 @@ struct PanelView: View {
                 .listStyle(.inset)
             }
         }
+        // Poll while the tab is visible; the task is cancelled when it is not.
+        .task {
+            while !Task.isCancelled {
+                await loadConnections()
+                try? await Task.sleep(nanoseconds: 2_000_000_000)
+            }
+        }
     }
 
     // MARK: - Names
@@ -1384,6 +1400,12 @@ struct PanelView: View {
         let value = fieldEdits[key] ?? fields[key] ?? .null
         if key == "node_specs" {
             nodeEditorSection(value)
+        } else if key == "route_rules" {
+            addressRuleEditor(value)
+        } else if key == "lanes" {
+            laneEditor(value)
+        } else if key == "dns" {
+            dnsEditor(value)
         } else {
             fieldRowBody(key, value: value)
         }
@@ -1768,6 +1790,156 @@ struct PanelView: View {
         if let look = query["look"] { node["look"] = .string(look) }
         if let via = query["via"] { node["via"] = .string(via) }
         return node
+    }
+
+    // MARK: - Routing: address rules, lanes, resolvers
+
+    private var nodeChoices: [String] {
+        let exits = fields["exits"]?.stringList ?? []
+        let nodes = fields["nodes"]?.stringList ?? []
+        let lanes = fields["lanes"]?.objectValue?.keys.sorted() ?? []
+        let nodeNames = nodes.map { link -> String in
+            let name = link.split(separator: "#").last.map(String.init) ?? link
+            return name
+        }
+        return Array(Set(exits + nodeNames + lanes)).sorted()
+    }
+
+    /// route.rules split the way the panel shows them: address rules here,
+    /// name rules on the Names page (each editor keeps the other's lines).
+    private func addressRuleEditor(_ value: ConfigValue) -> some View {
+        let lines = fieldEdits["route_rules"]?.stringList ?? value.stringList
+        let partsOf: (String) -> [String] = {
+            $0.split(separator: ",", omittingEmptySubsequences: false)
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+        }
+        let addressRules = lines.filter { partsOf($0).count == 2 }
+        let others = lines.filter { partsOf($0).count != 2 }
+        func store(_ rules: [String]) {
+            fieldEdits["route_rules"] = .array((others + rules).map { ConfigValue.string($0) })
+        }
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(tr("地址规则"))
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(tr("名字规则在「域名」页"))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.tertiary)
+            }
+            ForEach(Array(addressRules.enumerated()), id: \.offset) { index, rule in
+                let parts = partsOf(rule)
+                HStack(spacing: 6) {
+                    TextField("203.0.113.0/24", text: Binding(
+                        get: { parts.first ?? "" },
+                        set: { newValue in
+                            var rules = addressRules
+                            rules[index] = newValue + "," + (parts.count > 1 ? parts[1] : "direct")
+                            store(rules)
+                        }
+                    ))
+                    .textFieldStyle(.roundedBorder)
+                    Image(systemName: "arrow.right")
+                        .font(.system(size: 9))
+                        .foregroundStyle(.secondary)
+                    Picker("", selection: Binding(
+                        get: { parts.count > 1 ? parts[1] : "direct" },
+                        set: { verdict in
+                            var rules = addressRules
+                            rules[index] = (parts.first ?? "") + "," + verdict
+                            store(rules)
+                        }
+                    )) {
+                        ForEach(verdictChoices, id: \.self) { Text($0) }
+                    }
+                    .labelsHidden()
+                    .frame(width: 110)
+                    Button {
+                        var rules = addressRules
+                        rules.remove(at: index)
+                        store(rules)
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            Button(tr("添加规则")) {
+                store(addressRules + ["203.0.113.0/24,direct"])
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+
+    private func laneEditor(_ value: ConfigValue) -> some View {
+        let lanes = (fieldEdits["lanes"] ?? value).objectValue ?? [:]
+        let names = lanes.keys.sorted()
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(tr("Lane（名字 → 节点）"))
+                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .foregroundStyle(.secondary)
+            ForEach(names, id: \.self) { name in
+                HStack(spacing: 6) {
+                    Text(name)
+                        .font(.system(size: 11, design: .monospaced))
+                        .frame(width: 110, alignment: .leading)
+                    Picker("", selection: Binding(
+                        get: { lanes[name]?.stringValue ?? "" },
+                        set: { newValue in
+                            var next = lanes
+                            next[name] = .string(newValue)
+                            fieldEdits["lanes"] = .object(next)
+                        }
+                    )) {
+                        ForEach(nodeChoices, id: \.self) { Text($0) }
+                    }
+                    .labelsHidden()
+                    Button {
+                        var next = lanes
+                        next.removeValue(forKey: name)
+                        fieldEdits["lanes"] = .object(next)
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.borderless)
+                }
+            }
+            HStack(spacing: 6) {
+                TextField(tr("新 lane 名"), text: $newLaneName)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 140)
+                Button(tr("添加 lane")) {
+                    let name = newLaneName.trimmingCharacters(in: .whitespaces)
+                    guard !name.isEmpty else { return }
+                    var next = lanes
+                    next[name] = .string(nodeChoices.first ?? "")
+                    fieldEdits["lanes"] = .object(next)
+                    newLaneName = ""
+                }
+                .disabled(newLaneName.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+
+    private func dnsEditor(_ value: ConfigValue) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            listEditor("dns", fallback: value.stringList)
+            HStack(spacing: 8) {
+                Button(tr("使用常用解析器")) {
+                    fieldEdits["dns"] = .array(["1.1.1.1", "8.8.8.8"].map { ConfigValue.string($0) })
+                }
+                Button(tr("清空（保留系统 DNS）")) {
+                    fieldEdits["dns"] = .array([])
+                }
+            }
+            .font(.system(size: 11))
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
     }
 
     // MARK: - Durations ("40ms", "1h")
