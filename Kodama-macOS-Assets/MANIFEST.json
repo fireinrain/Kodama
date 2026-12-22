@@ -1,0 +1,202 @@
+[
+  {
+    "path": "Assets.xcassets/AccentColor.colorset/Contents.json",
+    "bytes": 317,
+    "sha256": "1d81503f0948fbedda8d3eba09e175d49be99843465125c1f99c8ecdd46286b7"
+  },
+  {
+    "path": "Assets.xcassets/AppIcon.appiconset/AppIcon-128x128.png",
+    "bytes": 24750,
+    "sha256": "ef4d2167197f4c069a4c18a73889d1238e809e0036e756b91e8f5888d1c0045b",
+    "dimensions": "128x128",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/AppIcon.appiconset/AppIcon-128x128@2x.png",
+    "bytes": 74087,
+    "sha256": "c85cb1689992b96ca68eeacaaaaeb97a2b0ed131979f6b28b6f666980b28d32d",
+    "dimensions": "256x256",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/AppIcon.appiconset/AppIcon-16x16.png",
+    "bytes": 791,
+    "sha256": "0780611d422db88fd802c77ac6d2dbccd234b655b5d802627ce90116ba36438f",
+    "dimensions": "16x16",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/AppIcon.appiconset/AppIcon-16x16@2x.png",
+    "bytes": 2596,
+    "sha256": "b67398409e35c7d5c79466dbf6643e1fbd82b2ddbf891b05e1e3fb93be29f82f",
+    "dimensions": "32x32",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/AppIcon.appiconset/AppIcon-256x256.png",
+    "bytes": 74087,
+    "sha256": "c85cb1689992b96ca68eeacaaaaeb97a2b0ed131979f6b28b6f666980b28d32d",
+    "dimensions": "256x256",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/AppIcon.appiconset/AppIcon-256x256@2x.png",
+    "bytes": 262430,
+    "sha256": "712992201734dc58fcd9bb601bddfb85bf85a70504a50243fff7f90dc2911961",
+    "dimensions": "512x512",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/AppIcon.appiconset/AppIcon-32x32.png",
+    "bytes": 2596,
+    "sha256": "b67398409e35c7d5c79466dbf6643e1fbd82b2ddbf891b05e1e3fb93be29f82f",
+    "dimensions": "32x32",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/AppIcon.appiconset/AppIcon-32x32@2x.png",
+    "bytes": 8198,
+    "sha256": "4f0ed65d44c1c22fa4119ce8e8289790f924a32109646ab142636bfa47b798e1",
+    "dimensions": "64x64",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/AppIcon.appiconset/AppIcon-512x512.png",
+    "bytes": 262430,
+    "sha256": "712992201734dc58fcd9bb601bddfb85bf85a70504a50243fff7f90dc2911961",
+    "dimensions": "512x512",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/AppIcon.appiconset/AppIcon-512x512@2x.png",
+    "bytes": 957594,
+    "sha256": "7711ca6a1fbf6bb6715caf20b01113e9195f3fd61968922d3b441286e0661697",
+    "dimensions": "1024x1024",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/AppIcon.appiconset/Contents.json",
+    "bytes": 1287,
+    "sha256": "37375de0fb9f6719d93b9edc8c018a872cd04058ed2da674618f746d90ca9309"
+  },
+  {
+    "path": "Assets.xcassets/Contents.json",
+    "bytes": 60,
+    "sha256": "f5fb0e1f3a8142892ed092efb5955c1c2cc537003a89ad7bbdb9dade7fe8985f"
+  },
+  {
+    "path": "Assets.xcassets/KodamaColor.imageset/Contents.json",
+    "bytes": 176,
+    "sha256": "ae6f1ded13d8ee7258c81102353fdc1f9a2ea84c955bb0ffa74ee83762e7f139"
+  },
+  {
+    "path": "Assets.xcassets/KodamaColor.imageset/KodamaColor.png",
+    "bytes": 957594,
+    "sha256": "7711ca6a1fbf6bb6715caf20b01113e9195f3fd61968922d3b441286e0661697",
+    "dimensions": "1024x1024",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/KodamaMonochrome.imageset/Contents.json",
+    "bytes": 248,
+    "sha256": "1e8633e7933e76fed5aae129992ae8a149669ae24792796e9602e1a9770bd61c"
+  },
+  {
+    "path": "Assets.xcassets/KodamaMonochrome.imageset/KodamaMonochrome.png",
+    "bytes": 28676,
+    "sha256": "29ff580ef530344f11a01fecc96972b4a9e3c20b29665701dee427371befd147",
+    "dimensions": "512x512",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/KodamaStatus.imageset/Contents.json",
+    "bytes": 448,
+    "sha256": "c42c9645a85bc148393a525b159dce36e7e559a3699ac3bd03e6cf2b8a660265"
+  },
+  {
+    "path": "Assets.xcassets/KodamaStatus.imageset/KodamaStatus.png",
+    "bytes": 484,
+    "sha256": "75f5028e50e5b3e35b3f5f65f5ae79ae7db4421ba2ce56789c22bbd4f24ea44a",
+    "dimensions": "18x18",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/KodamaStatus.imageset/KodamaStatus@2x.png",
+    "bytes": 1136,
+    "sha256": "29c8e1059807309686055de47b24b86860207a0eea96637884d32e26eca6331f",
+    "dimensions": "36x36",
+    "format": "PNG"
+  },
+  {
+    "path": "Assets.xcassets/KodamaStatus.imageset/KodamaStatus@3x.png",
+    "bytes": 1833,
+    "sha256": "09bdb152ce7d663588bc16241fd2f9ee272e2eb94e762dd9076ad23321277fa0",
+    "dimensions": "54x54",
+    "format": "PNG"
+  },
+  {
+    "path": "Examples/Build-Settings.md",
+    "bytes": 634,
+    "sha256": "61b4d274f5edcab8c29cdb59751ceeeb83b7fdbab07e0e92c9e6f6ac24e02ccb"
+  },
+  {
+    "path": "Examples/InfoPlist-MenuBar-Keys.plist",
+    "bytes": 288,
+    "sha256": "8b519c8bc27910099f1529da2f6d9c1770d893c3b8d1485bb9a8782ad8f5f9e0"
+  },
+  {
+    "path": "Examples/MenuBarExtraExample.swift",
+    "bytes": 447,
+    "sha256": "29969bb28677429d225cda911edad8eb4c4c0c43b6c19547f9fc3a29a256d140"
+  },
+  {
+    "path": "MANIFEST.json",
+    "bytes": 5951,
+    "sha256": "1c51bb3320b973cf31c081058dbada8d1ec105a831168c30e48e3d11e413b3f0"
+  },
+  {
+    "path": "Previews/Kodama-Asset-Overview.jpg",
+    "bytes": 88017,
+    "sha256": "4d4be3441fd5b632a8d5e2181c7004aba1e0c6b4f2470515955f8e9d699b46d8",
+    "dimensions": "1320x760",
+    "format": "JPEG"
+  },
+  {
+    "path": "Previews/MenuBar-Dark.png",
+    "bytes": 5810,
+    "sha256": "1bcfb3b89eb58e2c1ca46137eb4c6f0abcab9461255c80b783fdcfa0b1981c05",
+    "dimensions": "900x180",
+    "format": "PNG"
+  },
+  {
+    "path": "Previews/MenuBar-Light.png",
+    "bytes": 5659,
+    "sha256": "a593d2dfcf9f549f431ebf519f4da8dfd0f33b8408c13212c5f0869dfed85970",
+    "dimensions": "900x180",
+    "format": "PNG"
+  },
+  {
+    "path": "README.md",
+    "bytes": 2458,
+    "sha256": "a907464163271ec126de1c00a33e1ad458026ee658a48dbb0b1b545f2140b8f5"
+  },
+  {
+    "path": "Source/Kodama-AppIcon-Master-1024.png",
+    "bytes": 957594,
+    "sha256": "7711ca6a1fbf6bb6715caf20b01113e9195f3fd61968922d3b441286e0661697",
+    "dimensions": "1024x1024",
+    "format": "PNG"
+  },
+  {
+    "path": "Source/KodamaStatus-Master-1024.png",
+    "bytes": 68164,
+    "sha256": "4e312b2e4e39a0a6f3626e01b27f216af30744ff81bbaa5f3545ece1da52c4f9",
+    "dimensions": "1024x1024",
+    "format": "PNG"
+  },
+  {
+    "path": "Source/KodamaStatus.svg",
+    "bytes": 6400,
+    "sha256": "b1c77d218ea236c4db1ffe1a21246059b3185c68ab0b7ae528e6ba0271c453fe"
+  }
+]

@@ -6,8 +6,13 @@ struct StatusBarLabel: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: symbolName)
+            Image("KodamaStatus")
+                .renderingMode(.template)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 18, height: 18)
                 .foregroundStyle(tint)
+                .accessibilityLabel("Kodama")
             if settings.showExitInMenuBar, !controller.currentExit.isEmpty {
                 Text(controller.currentExit)
                     .lineLimit(1)
@@ -19,15 +24,6 @@ struct StatusBarLabel: View {
             }
         }
         .help(helpText)
-    }
-
-    private var symbolName: String {
-        switch controller.phase {
-        case .stopped: return "tram"
-        case .error: return "exclamationmark.triangle.fill"
-        case .degraded: return "tram.fill"
-        case .starting, .switching, .stopping, .running: return "tram.fill"
-        }
     }
 
     private var tint: Color {

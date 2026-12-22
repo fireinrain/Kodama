@@ -3,12 +3,13 @@
 macOS 状态栏工具：控制 [yamabiko](https://github.com/AFK-in-RL/yamabiko) 核心，切换出口，查看状态与日志。UI 思路借鉴 clashX 的状态栏菜单；底层数据全部来自 yamabiko 本地控制 API。
 
 - 最低 **macOS 14**，**universal binary（arm64 + x86_64）**
-- SwiftUI + `MenuBarExtra`，无 Dock 图标
+- SwiftUI + `MenuBarExtra`；Dock 图标可在设置里开关（默认显示）
 - 设计文档见 [`DESIGN.md`](DESIGN.md)，内核管理层设计见 [`CORE_MANAGER_DESIGN.md`](CORE_MANAGER_DESIGN.md)
 
 ## 已实现
 
-- 状态栏图标：停止 / 启动中 / 运行 / 降级 / 切换中 / 异常（颜色区分），可选显示当前出口名与下行速率
+- 状态栏图标：使用 `Assets.xcassets` 里的 `KodamaStatus` 模板图（随明暗自动着色），停止 / 启动中 / 运行 / 降级 / 切换中 / 异常用颜色区分，可选显示当前出口名与下行速率
+- App 图标：`AppIcon`（按 macOS 标准栅格：824/1024 画面 + squircle 圆角）；关于窗口使用 `KodamaColor`
 - 下拉菜单：
   - 核心状态（缺失 / 未运行 / 运行中，含运行时长与上下行速率）、运行模式、出口、节点、Lane 线路
   - 底部"关于"窗口：版本、版权、构建时间（打开时自动切到前台）
@@ -24,6 +25,7 @@ macOS 状态栏工具：控制 [yamabiko](https://github.com/AFK-in-RL/yamabiko)
   - 手动检查 GitHub Releases → 下载 → 校验 `SHA256SUMS` → 原子安装 → 保留旧版可回滚；安装时校验架构与 `-version` 可执行
   - 运行状态由**控制 API**判定：`Running` / `Degraded` 不只看进程是否存活；同时捕获 stdout/stderr 并维护最近日志
   - 停止时先 `POST /quit`，等待核心自行撤销路由与 DNS，超时才 SIGTERM（**绝不 SIGKILL**）
+  - **退出 Kodama 时也会同步停止核心**（同样先 `POST /quit`，超时才 SIGTERM），不会留下孤儿进程
   - 若 yamabiko 已由用户在终端启动，Kodama 会**通过控制地址接管**它
 - 控制 API 客户端严格只连 `127.0.0.1`，符合 yamabiko 的 loopback-only 防护
 
@@ -44,21 +46,25 @@ xcodebuild -project Kodama.xcodeproj -scheme Kodama \
 
 ### 内置内核从哪来
 
-`Kodama/Resources/Core/` 里的两个可执行文件由 yamabiko 源码自行构建（官方 release 默认**不含** `darwin/amd64`）：
+`Kodama/Resources/Core/` 里的两个可执行文件由 yamabiko 源码自行构建（官方 release 默认**不含** `darwin/amd64`，所以不能只依赖官方资产）：
 
 ```sh
-cd <yamabiko-src>
-GOTOOLCHAIN=auto CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 \
-  go build -trimpath -o <Kodama>/Kodama/Resources/Core/yamabiko-arm64 ./cmd/yamabiko
-GOTOOLCHAIN=auto CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 \
-  go build -trimpath -o <Kodama>/Kodama/Resources/Core/yamabiko-x86_64 ./cmd/yamabiko
+# 本地一键刷新（默认取 yamabiko 最新 release tag，同时构建 arm64 + x86_64）
+./scripts/update-bundled-core.sh
+
+# 指定版本 / 指定架构 / 指定本地源码
+./scripts/update-bundled-core.sh v1.310.29
+YAMABIKO_ARCHES="arm64 amd64" ./scripts/update-bundled-core.sh latest
+YAMABIKO_SRC=/path/to/yamabiko ./scripts/update-bundled-core.sh
 ```
 
-Xcode 工程把整个 `Resources/Core` 文件夹作为 folder reference 加入 Resources 构建阶段，原样复制到 `Kodama.app/Contents/Resources/Core/`。
+脚本输出到 `Kodama/Resources/Core/yamabiko-arm64` 与 `yamabiko-x86_64`。Xcode 工程把整个 `Resources/Core` 文件夹作为 folder reference 加入 Resources 构建阶段，原样复制到 `Kodama.app/Contents/Resources/Core/`。
+
+GitHub Actions（`.github/workflows/build.yml`）会分别构建并上传 **x86_64 / arm64** 两个 macOS 包（各自内置对应架构的 yamabiko 核心），tag 推送时会把 zip 附到 GitHub Release。
 
 ## 首次使用
 
-1. 复制 `example-yamabiko.toml` 到 `~/Library/Application Support/Kodama/yamabiko.toml`，填入你的服务器与密码。Kodama 需要配置里有：
+1. 首次启动时 Kodama 会自动创建默认模板配置：`~/.config/kodama/yamabiko.toml`（不存在才创建）。请按需修改其中的 `password` / `exits` 等字段。Kodama 需要配置里有：
    - `socks-listen`（代理模式，无需管理员）
    - `control = "127.0.0.1:9301"`（Kodama 通过它读状态）
 2. 打开 Kodama，默认直接用内置内核；在菜单里点"启动 yamabiko"。
@@ -66,6 +72,28 @@ Xcode 工程把整个 `Resources/Core` 文件夹作为 folder reference 加入 R
 4. 展开菜单即可看到出口列表、节点健康状态与实时速率。
 
 > P0 只支持代理模式。TUN / 网卡模式需要特权 helper（SMAppService + XPC），在 P2 实现。
+
+## 设置项
+
+- **内核**：来源（内置 / 外部）、当前使用的内核与路径、外部内核的检查更新 / 下载并安装 / 回退
+- **配置**：配置文件路径、控制端口（只读，来自配置）、**详细日志（verbose）**（启动核心时追加 `-v`，下次启动生效）
+- **菜单栏**：显示当前出口名称、显示实时下行速率、**在 Dock 中显示图标**
+- **刷新**：状态刷新间隔（2 / 3 / 5 / 10 秒）
+
+## 故障排查：SOCKS5 能连但上不了网
+
+症状：`127.0.0.1:1080` 能连、`/healthz` 返回 ok、`/nodes` 探测正常，但经代理访问外网约 10 秒后 `connection to proxy closed`，且 `/status` 里 `bytes_down = 0`。
+
+这说明本地代理和隧道握手都正常，问题在出口侧：
+
+1. 确认 `exits` 填的是**出口**地址，而不是中继/入口。
+2. 服务器上 `tsubasa-server -upstream 127.0.0.1:51820` 只是"承载某个应用的 UDP"（如 WireGuard），**不能给 yamabiko 当出口**。yamabiko 需要的是 `tsubasa-tun -mode server`（Linux + root）：
+   ```sh
+   TSUBASA_PASSWORD='…' tsubasa-tun -mode server -tun-addr 10.9.0.1/24 -gateway -fec -obfs -streams
+   ```
+   客户端（yamabiko）默认 `tun-addr = 10.9.0.2/24`，正好对应。
+3. 服务端加了 `-obfs` 时，客户端配置必须保留 `[obfs] enabled = true`（否则握手直接失败）。
+4. 若坚持 `tsubasa-server + upstream` 的用法，客户端应是 `tsubasa-client` + WireGuard（把 WireGuard 的 Endpoint 指向 tsubasa-client 的监听地址），而不是 yamabiko。
 
 ## 数据来自哪里（对照 yamabiko 源码）
 

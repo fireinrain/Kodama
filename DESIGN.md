@@ -24,7 +24,7 @@
 ### 0.3 来自 clashX 的取舍
 
 沿用：
-- `LSUIElement = true`，无 Dock 图标；状态栏图标即入口。
+- Dock 图标可开关（默认显示；关闭时等效 `LSUIElement`，状态栏图标即入口）。
 - 下拉菜单分 **总览 / 开关 / 出口节点 / 订阅 / 监控 / 配置 / 系统** 几组，分隔线清晰。
 - 开关项用勾选态（`✓ Set as System Proxy` 的思路），当前节点用/checkmark。
 - 子菜单承载列表（clashX 的 proxy groups → 这里的 exits/nodes/lanes）。
@@ -73,7 +73,7 @@ yamabiko 在 macOS 上**只有网卡（utun）模式和代理模式**；没有�
 ### 1.1 技术选型
 
 - Swift 6 + SwiftUI，**最低 macOS 14（Sonoma）**，不兼容 13 及以下；因此直接用 `MenuBarExtra(.menu)`，无需 `NSStatusItem` 回退方案。
-- `MenuBarExtra(.menu)` 做下拉菜单；`WindowGroup` / `Settings` scene 做窗口；`LSUIElement = true`。
+- `MenuBarExtra(.menu)` 做下拉菜单；`WindowGroup` / `Settings` scene 做窗口；Dock 图标通过 `NSApp.setActivationPolicy(:.regular/.accessory)` 在设置里开关。
 - 网络：`URLSession` 调用本地控制 API；只连 `127.0.0.1`，校验 Host，绝不跟随外部跳转。
 - 状态轮询：菜单展开或窗口可见时 2 秒一次；否则 5～10 秒一次；进程状态变化时立即刷新。避免高频轮询耗电。
 - 本地偏好用 SwiftData / JSON 存在 Application Support；**yamabiko.toml 是核心配置的唯一真相源**，不在 app 里另存一份。
@@ -137,6 +137,8 @@ stopped → starting → running(proxy) ──switch──▶ running
 ---
 
 ## 2. 状态栏图标
+
+实现：使用 `Assets.xcassets` 的 `KodamaStatus` 模板图（黑白单色，系统按明暗自动着色），状态靠颜色区分；App 图标为 `AppIcon`（824/1024 画面 + squircle 圆角），关于窗口用 `KodamaColor`。
 
 | 状态 | 图标/颜色 | 附加提示 |
 |---|---|---|

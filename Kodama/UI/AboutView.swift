@@ -41,9 +41,12 @@ struct AboutView: View {
 
     var body: some View {
         VStack(spacing: 14) {
-            Image(systemName: "tram.fill")
-                .font(.system(size: 46))
-                .foregroundStyle(.green)
+            Image("KodamaColor")
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 72, height: 72)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
 
             VStack(spacing: 3) {
                 Text("Kodama")

@@ -54,7 +54,13 @@ struct TrafficStats: Decodable {
         bytesDown = try c.decodeIfPresent(UInt64.self, forKey: .bytesDown)
         delivered = try c.decodeIfPresent(UInt64.self, forKey: .delivered)
         recovered = try c.decodeIfPresent(UInt64.self, forKey: .recovered)
-        secured = try c.decodeIfPresent(Bool.self, forKey: .secured)
+        if let b = try? c.decodeIfPresent(Bool.self, forKey: .secured) {
+            secured = b
+        } else if let n = try? c.decodeIfPresent(Int.self, forKey: .secured) {
+            secured = n != 0
+        } else {
+            secured = nil
+        }
     }
 
     private enum CodingKeys: String, CodingKey {

@@ -145,7 +145,7 @@ final class CoreProcessManager {
         processState = .starting
         let process = Process()
         process.executableURL = URL(fileURLWithPath: binary.path)
-        process.arguments = ["-config", configPath]
+        process.arguments = ["-config", configPath] + (settings.coreVerbose ? ["-v"] : [])
 
         let pipe = Pipe()
         process.standardOutput = pipe
@@ -233,6 +233,83 @@ final class CoreProcessManager {
         bytesUpPerSec = 0
         bytesDownPerSec = 0
         notice = "yamabiko 已停止；路由与 DNS 应由核心自行恢复。"
+    }
+
+    /// Best-effort synchronous shutdown for app termination. Prefer graceful
+    /// POST /quit so yamabiko restores routes/DNS itself; never SIGKILL.
+    func stopSynchronouslyOnTerminate() {
+        let shouldStop = process != nil || adopted || isRunning || processState == .starting
+        guard shouldStop else {
+            stopPolling()
+            return
+        }
+        stopPolling()
+        processState = .stopping
+
+        let port = client.port
+        postQuitSynchronously(port: port)
+
+        if let process {
+            waitForExit(process, timeout: 5)
+            if process.isRunning {
+                process.terminate() // SIGTERM only; no SIGKILL
+                waitForExit(process, timeout: 2)
+            }
+        } else {
+            // Adopted/external core: wait for control plane to disappear.
+            let deadline = Date().addingTimeInterval(5)
+            while Date() < deadline {
+                if !healthzSynchronously(port: port) { break }
+                RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.2))
+            }
+        }
+
+        outputPipe?.fileHandleForReading.readabilityHandler = nil
+        outputPipe = nil
+        process = nil
+        adopted = false
+        processState = .stopped
+        lastStatus = nil
+        startedAt = nil
+    }
+
+    private func waitForExit(_ process: Process, timeout: TimeInterval) {
+        let deadline = Date().addingTimeInterval(timeout)
+        while process.isRunning && Date() < deadline {
+            RunLoop.current.run(mode: .default, before: Date().addingTimeInterval(0.1))
+        }
+    }
+
+    private func postQuitSynchronously(port: Int) {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/quit") else { return }
+        let sem = DispatchSemaphore(value: 0)
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 2
+        let session = URLSession(configuration: config)
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 2
+        session.dataTask(with: req) { _, _, _ in sem.signal() }.resume()
+        _ = sem.wait(timeout: .now() + 2.5)
+        session.invalidateAndCancel()
+    }
+
+    private func healthzSynchronously(port: Int) -> Bool {
+        guard let url = URL(string: "http://127.0.0.1:\(port)/healthz") else { return false }
+        let sem = DispatchSemaphore(value: 0)
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 1
+        let session = URLSession(configuration: config)
+        var ok = false
+        var req = URLRequest(url: url)
+        req.timeoutInterval = 1
+        session.dataTask(with: req) { _, resp, _ in
+            if let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) { ok = true }
+            sem.signal()
+        }.resume()
+        _ = sem.wait(timeout: .now() + 1.5)
+        session.invalidateAndCancel()
+        return ok
     }
 
     func restart(configPath: String) async throws {

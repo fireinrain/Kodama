@@ -7,8 +7,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     lazy var controller: CoreController = CoreController(settings: settings, manager: manager)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        applyDockIconPolicy(settings.showDockIcon)
+        let configURL = settings.ensureDefaultConfigExists()
+        if settings.configPath.isEmpty {
+            settings.configPath = configURL.path
+        }
         controller.startPolling()
         Task { await controller.attachIfRunning() }
+    }
+
+    /// `.regular` shows a Dock icon; `.accessory` hides it (menu-bar only).
+    func applyDockIconPolicy(_ show: Bool) {
+        NSApp.setActivationPolicy(show ? .regular : .accessory)
     }
 
     /// A menu bar app has no Dock icon; closing a window must not quit it.
@@ -17,8 +27,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        // When Kodama exits, ask core to quit gracefully (POST /quit) so
+        // yamabiko restores routes/DNS itself. Never SIGKILL.
         controller.stopPolling()
-        // Deliberately leave the core running: Kodama is a controller, and
-        // yamabiko cleans up its own routes/DNS through POST /quit when asked.
+        manager.stopSynchronouslyOnTerminate()
     }
 }
