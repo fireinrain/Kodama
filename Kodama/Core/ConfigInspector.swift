@@ -7,6 +7,8 @@ struct ConfigInfo {
     let tunAddr: String?
 
     var isProxyMode: Bool { socksListen?.isEmpty == false }
+    /// Adapter mode: no socks-listen, but a tun-addr (needs administrator rights).
+    var isTunMode: Bool { socksListen?.isEmpty != false && tunAddr?.isEmpty == false }
     var hasControl: Bool { controlAddress?.isEmpty == false }
 }
 

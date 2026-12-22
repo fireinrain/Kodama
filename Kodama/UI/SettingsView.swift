@@ -125,6 +125,26 @@ struct SettingsView: View {
                         .monospacedDigit()
                 }
 
+                LabeledContent("启动模式") {
+                    Picker("", selection: Binding(
+                        get: { controller.mode },
+                        set: { controller.setMode($0) }
+                    )) {
+                        Text("代理模式").tag(CoreMode.proxy)
+                        Text("网卡模式").tag(CoreMode.tun)
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                }
+
+                if controller.hasConfigBackup {
+                    HStack {
+                        Spacer()
+                        Button("从备份恢复配置") { controller.restoreConfigBackup() }
+                    }
+                }
+
                 Toggle("详细日志（verbose）", isOn: $settings.coreVerbose)
 
                 HStack {
@@ -134,7 +154,7 @@ struct SettingsView: View {
             } header: {
                 Text("配置")
             } footer: {
-                Text("控制端口从配置文件中的 control 地址读取，用于连接本地控制 API。详细日志会在启动核心时追加 -v（下次启动核心生效）。")
+                Text("控制端口从配置文件中的 control 地址读取，用于连接本地控制 API。详细日志会在启动核心时追加 -v（下次启动核心生效）。网卡模式：配置里写 tun-addr 且不留 socks-listen，启动时会请求管理员授权。")
             }
 
             Section("菜单栏") {

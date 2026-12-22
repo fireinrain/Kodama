@@ -43,6 +43,7 @@ final class Settings {
     var pollInterval: Double { didSet { persist() } }
     var coreVerbose: Bool { didSet { persist() } }
     var showDockIcon: Bool { didSet { persist() } }
+    var runMode: CoreMode { didSet { persist() } }
 
     private enum Key {
         static let coreSource = "coreSource"
@@ -54,6 +55,7 @@ final class Settings {
         static let pollInterval = "pollInterval"
         static let coreVerbose = "coreVerbose"
         static let showDockIcon = "showDockIcon"
+        static let runMode = "runMode"
     }
 
     init() {
@@ -71,10 +73,20 @@ final class Settings {
         controlPort = storedPort == 0 ? 9301 : storedPort
         showExitInMenuBar = d.object(forKey: Key.showExitInMenuBar) as? Bool ?? true
         showRateInMenuBar = d.object(forKey: Key.showRateInMenuBar) as? Bool ?? false
+        // Default refresh moved from 3 s to 5 s; migrate the old default once.
         let storedInterval = d.double(forKey: Key.pollInterval)
-        pollInterval = storedInterval > 0 ? storedInterval : 3
+        let interval: Double
+        if !d.bool(forKey: "pollIntervalMigratedTo5") {
+            interval = (storedInterval == 0 || storedInterval == 3) ? 5 : storedInterval
+            d.set(true, forKey: "pollIntervalMigratedTo5")
+            d.set(interval, forKey: Key.pollInterval)
+        } else {
+            interval = storedInterval > 0 ? storedInterval : 5
+        }
+        pollInterval = interval
         coreVerbose = d.object(forKey: Key.coreVerbose) as? Bool ?? false
         showDockIcon = d.object(forKey: Key.showDockIcon) as? Bool ?? true
+        runMode = CoreMode(rawValue: d.string(forKey: Key.runMode) ?? "") ?? .proxy
     }
 
     @discardableResult
@@ -102,5 +114,6 @@ final class Settings {
         d.set(pollInterval, forKey: Key.pollInterval)
         d.set(coreVerbose, forKey: Key.coreVerbose)
         d.set(showDockIcon, forKey: Key.showDockIcon)
+        d.set(runMode.rawValue, forKey: Key.runMode)
     }
 }

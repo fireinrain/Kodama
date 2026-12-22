@@ -14,6 +14,7 @@
 		A00000000000000000000024 /* CoreController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000015 /* CoreController.swift */; };
 		A00000000000000000000025 /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000016 /* Settings.swift */; };
 		A00000000000000000000026 /* ConfigInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000017 /* ConfigInspector.swift */; };
+		A00000000000000000000043 /* ConfigModeEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000042 /* ConfigModeEditor.swift */; };
 		A00000000000000000000027 /* MenuView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000018 /* MenuView.swift */; };
 		A00000000000000000000028 /* StatusBarLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00000000000000000000019 /* StatusBarLabel.swift */; };
 		A00000000000000000000029 /* LogWindowView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0000000000000000000001A /* LogWindowView.swift */; };
@@ -38,6 +39,7 @@
 		A00000000000000000000015 /* CoreController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CoreController.swift; sourceTree = "<group>"; };
 		A00000000000000000000016 /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
 		A00000000000000000000017 /* ConfigInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigInspector.swift; sourceTree = "<group>"; };
+		A00000000000000000000042 /* ConfigModeEditor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigModeEditor.swift; sourceTree = "<group>"; };
 		A00000000000000000000018 /* MenuView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuView.swift; sourceTree = "<group>"; };
 		A00000000000000000000019 /* StatusBarLabel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusBarLabel.swift; sourceTree = "<group>"; };
 		A0000000000000000000001A /* LogWindowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LogWindowView.swift; sourceTree = "<group>"; };
@@ -95,6 +97,7 @@
 				A00000000000000000000015 /* CoreController.swift */,
 				A00000000000000000000016 /* Settings.swift */,
 				A00000000000000000000017 /* ConfigInspector.swift */,
+				A00000000000000000000042 /* ConfigModeEditor.swift */,
 				A0000000000000000000001D /* CoreManagerTypes.swift */,
 				A0000000000000000000001E /* CoreBinaryStore.swift */,
 				A0000000000000000000001F /* CoreReleaseFetcher.swift */,
@@ -194,6 +197,7 @@
 				A00000000000000000000024 /* CoreController.swift in Sources */,
 				A00000000000000000000025 /* Settings.swift in Sources */,
 				A00000000000000000000026 /* ConfigInspector.swift in Sources */,
+				A00000000000000000000043 /* ConfigModeEditor.swift in Sources */,
 				A00000000000000000000027 /* MenuView.swift in Sources */,
 				A00000000000000000000028 /* StatusBarLabel.swift in Sources */,
 				A00000000000000000000029 /* LogWindowView.swift in Sources */,

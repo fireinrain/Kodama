@@ -24,10 +24,13 @@ final class CoreController {
     let manager: CoreProcessManager
     private let settings: Settings
 
-    var mode: CoreMode = .proxy
+    var mode: CoreMode {
+        didSet { settings.runMode = mode }
+    }
     var configPath: String = ""
     var nodes: [Node] = []
     var restartRecommended = false
+    private(set) var hasConfigBackup = false
 
     private var switching = false
     private var operationError: String?
@@ -36,6 +39,7 @@ final class CoreController {
     init(settings: Settings, manager: CoreProcessManager) {
         self.settings = settings
         self.manager = manager
+        self.mode = settings.runMode
         redetect()
     }
 
@@ -104,14 +108,45 @@ final class CoreController {
 
     // MARK: - Setup
 
+    /// Switches the run mode and rewrites the config's mode keys (reversible).
+    func setMode(_ newMode: CoreMode) {
+        guard newMode != mode else { return }
+        mode = newMode // persists to settings
+        do {
+            let changed = try ConfigModeEditor.apply(newMode, to: configPath)
+            if changed {
+                noticeOverride = newMode == .tun
+                    ? "配置已改为网卡模式：socks-listen 已注释，可随时切回恢复。"
+                    : "配置已改回代理模式：已恢复 socks-listen。"
+            }
+        } catch {
+            operationError = error.localizedDescription
+        }
+        redetect()
+    }
+
+    /// Restores the one-time backup taken before the first mode edit.
+    func restoreConfigBackup() {
+        do {
+            if try ConfigModeEditor.restoreBackup(for: configPath) {
+                noticeOverride = "已从备份恢复配置。"
+            } else {
+                noticeOverride = "没有可用的配置备份。"
+            }
+        } catch {
+            operationError = error.localizedDescription
+        }
+        redetect()
+    }
+
     func redetect() {
         configPath = settings.configPath
         manager.prepare()
+        hasConfigBackup = ConfigModeEditor.hasBackup(for: configPath)
         if let info = ConfigInspector.load(at: configPath) {
             manager.configure(
                 controlPort: ConfigInspector.controlPort(from: info.controlAddress, fallback: settings.controlPort)
             )
-            mode = info.isProxyMode ? .proxy : .tun
         }
     }
 
@@ -120,6 +155,11 @@ final class CoreController {
     }
 
     func startPolling() { manager.startPolling() }
+
+    /// Used by the menu: while it is open only process-state changes are
+    /// published, so SwiftUI does not rebuild the menu under the pointer.
+    func suspendStatusPolling() { manager.setMenuOpen(true) }
+    func resumeStatusPolling() { manager.setMenuOpen(false) }
     func stopPolling() { manager.stopPolling() }
     func refreshLogs() async { await manager.refreshLogsOnce() }
 
@@ -133,7 +173,7 @@ final class CoreController {
         operationError = nil
         noticeOverride = nil
         do {
-            try await manager.start(configPath: configPath)
+            try await manager.start(configPath: configPath, mode: mode)
         } catch {
             operationError = error.localizedDescription
         }
@@ -149,7 +189,7 @@ final class CoreController {
         operationError = nil
         noticeOverride = nil
         do {
-            try await manager.restart(configPath: configPath)
+            try await manager.restart(configPath: configPath, mode: mode)
         } catch {
             operationError = error.localizedDescription
         }

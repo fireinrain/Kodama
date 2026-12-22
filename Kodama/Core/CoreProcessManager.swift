@@ -47,6 +47,13 @@ final class CoreProcessManager {
     private var process: Process?
     private var outputPipe: Pipe?
     private var adopted = false
+    /// PID of a core started with administrator rights (TUN/adapter mode).
+    private var elevatedPID: pid_t?
+    private var elevatedLogURL: URL?
+    /// While the menu is open SwiftUI rebuilds it on every change, which resets
+    /// hover state; only process-state changes are published then.
+    private var menuOpen = false
+    private var lastStatusSignature = ""
     private var pollTask: Task<Void, Never>?
     private var lastLogN: UInt64 = 0
     private var localLogCounter: UInt64 = 0
@@ -111,7 +118,7 @@ final class CoreProcessManager {
 
     /// Adopt a core the user started outside Kodama.
     func attachIfRunning() async {
-        guard process == nil, !adopted, await client.healthz() else { return }
+        guard process == nil, !adopted, elevatedPID == nil, await client.healthz() else { return }
         adopted = true
         processState = .running
         lastStatus = try? await client.status()
@@ -120,7 +127,7 @@ final class CoreProcessManager {
         startPolling()
     }
 
-    func start(configPath: String) async throws {
+    func start(configPath: String, mode: CoreMode = .proxy) async throws {
         guard !isRunning else { return }
 
         guard let binary = activeBinary else {
@@ -134,13 +141,24 @@ final class CoreProcessManager {
         guard let info = ConfigInspector.load(at: configPath) else {
             throw CoreManagerError.invalidConfig("无法读取：\(configPath)")
         }
-        guard info.isProxyMode else {
-            throw CoreManagerError.invalidConfig("配置没有 socks-listen；P0 仅支持代理模式")
-        }
         guard info.hasControl else {
             throw CoreManagerError.invalidConfig("配置缺少 control，例如 control = \"127.0.0.1:9301\"")
         }
         configure(controlPort: ConfigInspector.controlPort(from: info.controlAddress, fallback: controlPort))
+
+        if mode == .tun {
+            guard !info.isProxyMode else {
+                throw CoreManagerError.invalidConfig("配置里仍有 socks-listen；请先在菜单切换到网卡模式以自动修改配置")
+            }
+            guard info.isTunMode else {
+                throw CoreManagerError.invalidConfig("网卡模式需要 tun-addr，例如 tun-addr = \"10.9.0.2/24\"")
+            }
+            try await startElevated(binary: binary, configPath: configPath)
+            return
+        }
+        guard info.isProxyMode else {
+            throw CoreManagerError.invalidConfig("配置没有 socks-listen；请在菜单切换到网卡模式，或补上 socks-listen")
+        }
 
         processState = .starting
         let process = Process()
@@ -191,8 +209,100 @@ final class CoreProcessManager {
         }
     }
 
+    /// Adapter (TUN) mode needs root. Without a privileged helper we ask for
+    /// administrator rights once through osascript, run the core detached with
+    /// its output in a log file, and keep managing it over the control API.
+    private func startElevated(binary: CoreBinary, configPath: String) async throws {
+        processState = .starting
+
+        let logDir = FileManager.default.homeDirectoryForCurrentUser
+            .appendingPathComponent("Library/Logs/Kodama", isDirectory: true)
+        try? FileManager.default.createDirectory(at: logDir, withIntermediateDirectories: true)
+        let logURL = logDir.appendingPathComponent("tun-core.log")
+        FileManager.default.createFile(atPath: logURL.path, contents: nil)
+        elevatedLogURL = logURL
+
+        let verbose = settings.coreVerbose ? " -v" : ""
+        let command = "\(Self.shellQuote(binary.path)) -config \(Self.shellQuote(configPath))\(verbose)"
+            + " >> \(Self.shellQuote(logURL.path)) 2>&1 & echo $!"
+        let script = "do shell script \(Self.appleScriptQuote(command)) with administrator privileges"
+
+        let osa = Process()
+        osa.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+        osa.arguments = ["-e", script]
+        let out = Pipe()
+        let err = Pipe()
+        osa.standardOutput = out
+        osa.standardError = err
+        let outHandle = out.fileHandleForReading
+        let errHandle = err.fileHandleForReading
+        // The password prompt can stay up for a while: never block the main actor.
+        let terminationStatus: Int32
+        do {
+            terminationStatus = try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    do {
+                        try osa.run()
+                        osa.waitUntilExit()
+                        continuation.resume(returning: osa.terminationStatus)
+                    } catch {
+                        continuation.resume(throwing: error)
+                    }
+                }
+            }
+        } catch {
+            processState = .failed(error.localizedDescription)
+            throw error
+        }
+
+        let outText = String(data: outHandle.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        if terminationStatus != 0 {
+            let errText = String(data: errHandle.readDataToEndOfFile(), encoding: .utf8) ?? ""
+            processState = .stopped
+            let trimmed = errText.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.contains("-128") || trimmed.lowercased().contains("cancel") {
+                throw CoreManagerError.invalidConfig("已取消管理员授权")
+            }
+            throw CoreManagerError.invalidConfig(trimmed.isEmpty ? "无法以管理员权限启动核心" : trimmed)
+        }
+        elevatedPID = pid_t(outText.trimmingCharacters(in: .whitespacesAndNewlines))
+        adopted = false
+
+        // The control plane can take a moment (routes/DNS are set first).
+        for _ in 0..<50 {
+            if await client.healthz() {
+                processState = .running
+                lastStatus = try? await client.status()
+                startedAt = Date()
+                notice = "网卡模式已启动（管理员权限）；退出时会通过 POST /quit 恢复路由与 DNS。"
+                startPolling()
+                return
+            }
+            if let pid = elevatedPID, !Self.isAlive(pid) { break }
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        processState = .failed("网卡模式核心已启动，但 127.0.0.1:\(client.port) 控制地址无响应")
+    }
+
+    private static func shellQuote(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    private static func appleScriptQuote(_ value: String) -> String {
+        "\"" + value
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+            + "\""
+    }
+
+    /// `kill(pid, 0)` reports EPERM for a live root-owned process.
+    private static func isAlive(_ pid: pid_t) -> Bool {
+        if kill(pid, 0) == 0 { return true }
+        return errno == EPERM
+    }
+
     func stop() async {
-        guard process != nil || adopted || isRunning || processState == .starting else {
+        guard process != nil || adopted || elevatedPID != nil || isRunning || processState == .starting else {
             stopPolling()
             processState = .stopped
             return
@@ -216,10 +326,13 @@ final class CoreProcessManager {
                 appendLocalLog("停止超时，已发送 SIGTERM。\n")
             }
         } else {
-            // Adopted core: wait for the control plane to disappear.
+            // Adopted or elevated core: wait for the control plane to disappear.
             for _ in 0..<25 {
                 if !(await client.healthz()) { break }
                 try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            if let elevatedPID, await client.healthz() {
+                appendLocalLog("核心仍在运行（管理员进程 \(elevatedPID)）：可重试，或在终端执行 sudo kill \(elevatedPID)。\n")
             }
         }
 
@@ -227,8 +340,10 @@ final class CoreProcessManager {
         outputPipe = nil
         process = nil
         adopted = false
+        elevatedPID = nil
         processState = .stopped
         lastStatus = nil
+        lastStatusSignature = ""
         startedAt = nil
         bytesUpPerSec = 0
         bytesDownPerSec = 0
@@ -238,7 +353,7 @@ final class CoreProcessManager {
     /// Best-effort synchronous shutdown for app termination. Prefer graceful
     /// POST /quit so yamabiko restores routes/DNS itself; never SIGKILL.
     func stopSynchronouslyOnTerminate() {
-        let shouldStop = process != nil || adopted || isRunning || processState == .starting
+        let shouldStop = process != nil || adopted || elevatedPID != nil || isRunning || processState == .starting
         guard shouldStop else {
             stopPolling()
             return
@@ -268,8 +383,10 @@ final class CoreProcessManager {
         outputPipe = nil
         process = nil
         adopted = false
+        elevatedPID = nil
         processState = .stopped
         lastStatus = nil
+        lastStatusSignature = ""
         startedAt = nil
     }
 
@@ -312,10 +429,10 @@ final class CoreProcessManager {
         return ok
     }
 
-    func restart(configPath: String) async throws {
+    func restart(configPath: String, mode: CoreMode = .proxy) async throws {
         await stop()
         try? await Task.sleep(nanoseconds: 400_000_000)
-        try await start(configPath: configPath)
+        try await start(configPath: configPath, mode: mode)
     }
 
     private func handleTermination(_ ended: Process) {
@@ -324,6 +441,7 @@ final class CoreProcessManager {
         outputPipe = nil
         process = nil
         lastStatus = nil
+        lastStatusSignature = ""
         startedAt = nil
         bytesUpPerSec = 0
         bytesDownPerSec = 0
@@ -417,30 +535,75 @@ final class CoreProcessManager {
         await fetchCoreLogs()
     }
 
+    /// Called by the menu: pauses publishing of the churny status fields while
+    /// it is open. The poll keeps running, so state changes still show up.
+    func setMenuOpen(_ open: Bool) {
+        menuOpen = open
+        if !open, isRunning || processState == .starting {
+            startPolling() // resume if the poll had stopped
+        }
+    }
+
+    private func setState(_ newState: CoreProcessState) {
+        if processState != newState { processState = newState }
+    }
+
     private func pollOnce() async {
-        guard process != nil || adopted else {
+        guard process != nil || adopted || elevatedPID != nil else {
             stopPolling()
             return
         }
 
         let healthy = await client.healthz()
         if !healthy {
-            if process?.isRunning == true || adopted {
-                processState = .degraded("控制地址无响应，正在重试")
+            if let pid = elevatedPID, !Self.isAlive(pid) {
+                elevatedPID = nil
+                setState(.failed("网卡模式核心已退出（PID \(pid)）"))
+                notice = "核心意外退出，请查看日志。"
+                stopPolling()
+                return
+            }
+            if process?.isRunning == true || adopted || elevatedPID != nil {
+                setState(.degraded("控制地址无响应，正在重试"))
             }
         } else {
             do {
                 let status = try await client.status()
-                lastStatus = status
-                sampleRates(status)
-                processState = status.finishing == true
+                sampleRates(status, publish: !menuOpen)
+                setState(status.finishing == true
                     ? .degraded("核心正在结束会话")
-                    : .running
+                    : .running)
+                if !menuOpen {
+                    // Publish only when something visible actually changed.
+                    let signature = Self.signature(of: status)
+                    if signature != lastStatusSignature {
+                        lastStatusSignature = signature
+                        lastStatus = status
+                    }
+                }
             } catch {
-                processState = .degraded("状态读取失败：\(error.localizedDescription)")
+                setState(.degraded("状态读取失败：\(error.localizedDescription)"))
             }
         }
-        await fetchCoreLogs()
+        if !menuOpen {
+            await fetchCoreLogs()
+        }
+    }
+
+    private static func signature(of status: CoreStatus) -> String {
+        let stats = status.stats
+        var parts: [String] = []
+        parts.append(status.active ?? "")
+        parts.append(status.version ?? "")
+        parts.append((status.exits ?? []).joined(separator: ","))
+        parts.append(String(status.finishing ?? false))
+        parts.append(String(stats?.bytesUp ?? 0))
+        parts.append(String(stats?.bytesDown ?? 0))
+        parts.append(String(stats?.rttMs ?? 0))
+        parts.append(String(stats?.lossPct ?? 0))
+        parts.append(String(status.lanes?.count ?? 0))
+        parts.append(String(status.paths?.count ?? 0))
+        return parts.joined(separator: "|")
     }
 
     private func fetchCoreLogs() async {
@@ -471,7 +634,7 @@ final class CoreProcessManager {
         }
     }
 
-    private func sampleRates(_ status: CoreStatus) {
+    private func sampleRates(_ status: CoreStatus, publish: Bool = true) {
         let now = Date()
         let up = status.stats?.bytesUp ?? 0
         let down = status.stats?.bytesDown ?? 0
@@ -482,8 +645,14 @@ final class CoreProcessManager {
         }
         guard let previous = lastSampleAt, now.timeIntervalSince(previous) >= 0.5 else { return }
         let elapsed = now.timeIntervalSince(previous)
-        if up >= lastBytesUp { bytesUpPerSec = UInt64(Double(up - lastBytesUp) / elapsed) }
-        if down >= lastBytesDown { bytesDownPerSec = UInt64(Double(down - lastBytesDown) / elapsed) }
+        if up >= lastBytesUp {
+            let rate = UInt64(Double(up - lastBytesUp) / elapsed)
+            if publish, rate != bytesUpPerSec { bytesUpPerSec = rate }
+        }
+        if down >= lastBytesDown {
+            let rate = UInt64(Double(down - lastBytesDown) / elapsed)
+            if publish, rate != bytesDownPerSec { bytesDownPerSec = rate }
+        }
     }
 
     private var currentArch: String {

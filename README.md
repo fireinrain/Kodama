@@ -1,5 +1,9 @@
 # Kodama
 
+<p align="center">
+  <img src="Kodama/Assets.xcassets/AppIcon.appiconset/AppIcon-512x512@2x.png" width="128" alt="Kodama 图标">
+</p>
+
 macOS 状态栏工具：控制 [yamabiko](https://github.com/AFK-in-RL/yamabiko) 核心，切换出口，查看状态与日志。UI 思路借鉴 clashX 的状态栏菜单；底层数据全部来自 yamabiko 本地控制 API。
 
 - 最低 **macOS 14**，**universal binary（arm64 + x86_64）**
@@ -32,6 +36,7 @@ macOS 状态栏工具：控制 [yamabiko](https://github.com/AFK-in-RL/yamabiko)
   - **外部内核**：Kodama 下载的更新版，或用户手动指定的可执行文件；在设置里切换时**先优雅停止当前核心，且不回退到内置版**
   - 手动检查 GitHub Releases → 下载 → 校验 `SHA256SUMS` → 原子安装 → 保留旧版可回滚；安装时校验架构与 `-version` 可执行
   - 运行状态由**控制 API**判定：`Running` / `Degraded` 不只看进程是否存活；同时捕获 stdout/stderr 并维护最近日志
+  - **网卡模式（TUN）**：配置含 `tun-addr` 且无 `socks-listen` 时，通过 `osascript` 管理员授权以 root 启动，日志写入 `~/Library/Logs/Kodama/tun-core.log`
   - 停止时先 `POST /quit`，等待核心自行撤销路由与 DNS，超时才 SIGTERM（**绝不 SIGKILL**）
   - **退出 Kodama 时也会同步停止核心**（同样先 `POST /quit`，超时才 SIGTERM），不会留下孤儿进程
   - 若 yamabiko 已由用户在终端启动，Kodama 会**通过控制地址接管**它
@@ -79,7 +84,7 @@ GitHub Actions（`.github/workflows/build.yml`）会分别构建并上传 **x86_
 3. 需要用更新版或自己的二进制时：设置 → 内核来源选"外部内核"→ 检查更新 / 下载安装，或填写手动路径。切换来源会先停止正在运行的核心。
 4. 展开菜单即可看到出口列表、节点健康状态与实时速率。
 
-> P0 只支持代理模式。TUN / 网卡模式需要特权 helper（SMAppService + XPC），在 P2 实现。
+> 支持代理模式与网卡模式：代理模式无需权限；网卡模式（配置里写 `tun-addr`、不留 `socks-listen`）启动时会通过系统授权弹窗请求管理员权限，核心以 root 运行，退出时通过 `POST /quit` 恢复路由与 DNS。免密的特权 helper（SMAppService + XPC）仍是后续计划。
 
 ## 设置项
 

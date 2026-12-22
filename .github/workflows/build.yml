@@ -18,17 +18,19 @@ permissions:
 jobs:
   build:
     name: macOS ${{ matrix.arch }}
-    # macos-14 is retired; macos-15 (arm64) builds both arches: the Go core
-    # cross-compiles (CGO_ENABLED=0) and xcodebuild takes ARCHS from the matrix.
-    runs-on: macos-15
+    # macos-14 is retired. The arm64 image is the default; the x86_64 build uses
+    # the Intel image (macos-15-intel) so it is scheduled on matching hardware.
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
         include:
           - arch: arm64
             goarch: arm64
+            runner: macos-15
           - arch: x86_64
             goarch: amd64
+            runner: macos-15-intel
 
     steps:
       - uses: actions/checkout@v4

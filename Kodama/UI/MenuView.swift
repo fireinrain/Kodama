@@ -10,7 +10,9 @@ struct MenuView: View {
             Button {
                 Task { await controller.toggle() }
             } label: {
-                Label(controller.isRunning ? "停止 yamabiko" : "启动 yamabiko",
+                Label(controller.isRunning
+                        ? "停止 yamabiko"
+                        : (controller.mode == .tun ? "启动 yamabiko（需管理员）" : "启动 yamabiko"),
                       systemImage: controller.isRunning ? "stop.circle" : "play.circle")
             }
             .disabled(controller.isBusy)
@@ -63,10 +65,17 @@ struct MenuView: View {
             .keyboardShortcut("Q")
         }
         .onAppear {
+            // SwiftUI rebuilds the NSMenu on every published change, which
+            // resets hover state and makes submenu arrows flicker. Pause the
+            // status poll while the menu is open; it resumes on close.
+            controller.suspendStatusPolling()
             Task {
                 await controller.refreshNodesIfStale()
                 await controller.refreshLogs()
             }
+        }
+        .onDisappear {
+            controller.resumeStatusPolling()
         }
     }
 
@@ -133,7 +142,7 @@ struct MenuView: View {
     private var modeMenu: some View {
         Menu {
             Button {
-                if controller.mode != .proxy { controller.mode = .proxy }
+                controller.setMode(.proxy)
             } label: {
                 HStack {
                     if controller.mode == .proxy { Image(systemName: "checkmark") }
@@ -141,16 +150,17 @@ struct MenuView: View {
                 }
             }
             Button {
-                // P0 does not have the privileged helper yet.
+                controller.setMode(.tun)
             } label: {
                 HStack {
-                    Text("网卡模式（P2 实现，暂不可用）")
+                    if controller.mode == .tun { Image(systemName: "checkmark") }
+                    Text("网卡模式（需管理员授权）")
                 }
             }
-            .disabled(true)
         } label: {
             Label("运行模式：\(controller.modeText)", systemImage: "arrow.left.arrow.right")
         }
+        .disabled(controller.isRunning || controller.isBusy)
     }
 
     private var exitMenu: some View {
@@ -271,5 +281,7 @@ struct MenuView: View {
         } label: {
             Label("配置", systemImage: "doc.text")
         }
+        // Lock the whole configuration entry while the core runs.
+        .disabled(controller.isRunning || controller.isBusy)
     }
 }
