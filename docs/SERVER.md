@@ -1,92 +1,72 @@
 # 服务端（Linux VPS）部署与管理
 
-Kodama / yamabiko 是客户端；服务端是一台 Linux VPS 上的 tsubasa。用一键脚本
-[`scripts/server/tsubasa-server.sh`](../scripts/server/tsubasa-server.sh) 管理，它会把服务写成一个 systemd 单元 `tsubasa-exit`。
+Kodama / yamabiko 是客户端；服务端是一台 Linux VPS 上的 tsubasa。仓库里的
+[`scripts/server/tsubasa-manager.sh`](../scripts/server/tsubasa-manager.sh) 是一个交互式一键管理脚本（也可以带子命令运行），负责安装、配置、更新、回滚、诊断与卸载。
 
 ## 前置条件
 
-- Linux VPS（systemd）、root 权限
-- tsubasa 可执行文件（来自 [tsubasa releases](https://github.com/AFK-in-RL/tsubasa/releases)）：
-  - **exit 模式（yamabiko 客户端用）**：`tsubasa-tun`
-  - **relay 模式（承载某个应用的 UDP，例如 WireGuard）**：`tsubasa-server`
+- Linux + systemd，root 权限
+- 脚本会从 [tsubasa releases](https://github.com/AFK-in-RL/tsubasa/releases) 下载 Linux 版本并校验 `SHA256SUMS`
 
-## 快速开始：给 yamabiko / Kodama 当出口
+## 三种角色
 
-在服务器上（root）：
+| 角色 | 程序 | 用途 | 谁连它 |
+|---|---|---|---|
+| `tun` | `tsubasa-tun` | 完整 IP VPN 服务端 / 网关（TUN + NAT） | **yamabiko / Kodama** |
+| `server` | `tsubasa-server` | 承载单个应用的 UDP，转发到 upstream | 该应用（如 WireGuard） |
+| `middle` | `tsubasa-middle` | 链式中继，把会话转给下一跳 | 其他 tsubasa 节点 |
 
-```sh
-# 默认就是 exit 模式：TUN + 网关 + NAT，端口 15300，客户端网段 10.9.0.1/24
-sudo ./scripts/server/tsubasa-server.sh install --password '你的共享密码'
+> 给 Kodama 用请选 **`tun`** 角色。`server` + upstream 模式下会话能建立，但 yamabiko 发的是裸 IP 包，
+> upstream（如 WireGuard）不认识它们，表现就是“代理能连、外网超时、`bytes_down` 为 0”。
 
-# 查看 / 管理
-sudo ./scripts/server/tsubasa-server.sh status
-sudo ./scripts/server/tsubasa-server.sh logs      # journalctl -f
-sudo ./scripts/server/tsubasa-server.sh restart
-sudo ./scripts/server/tsubasa-server.sh config    # 查看（密码打码）
-sudo ./scripts/server/tsubasa-server.sh uninstall # 加 --purge 同时删 /etc/tsubasa
-```
+## 快速开始
 
-安装后等效于运行：
+在服务器上：
 
 ```sh
-TSUBASA_PASSWORD='…' tsubasa-tun -mode server -listen :15300 \
-  -tun-addr 10.9.0.1/24 -gateway -fec -obfs -streams
+sudo ./scripts/server/tsubasa-manager.sh menu      # 交互菜单（推荐）
+# 或直接子命令：
+sudo ./scripts/server/tsubasa-manager.sh install tun
 ```
 
-然后在 Kodama 的 `~/.config/kodama/yamabiko.toml` 里把出口指向它：
+`install tun` 会依次询问：监听地址（默认 `:15300`）、服务端 TUN 地址（默认 `10.9.0.1/24`）、
+是否开启 gateway / FEC / obfs / streams / 多客户端、是否允许客户端互访、可选 `peers.toml`、
+`max-rate`、metrics 地址等，然后写入配置并创建 systemd 服务。
+
+客户端（Kodama）的 `~/.config/kodama/yamabiko.toml` 对应：
 
 ```toml
 exits = ["home=你的服务器IP:15300"]
-# 或者用节点链接：
-# nodes = ["tsubasa://你的密码@你的服务器IP:15300#Home"]
+# 或：nodes = ["tsubasa://你的密码@你的服务器IP:15300#Home"]
 ```
 
-## 两种模式
+yamabiko 客户端默认 `tun-addr = 10.9.0.2/24`，正好对应服务端的 `10.9.0.1/24`。
 
-| 模式 | 程序 | 用途 | 客户端 |
-|---|---|---|---|
-| `exit`（默认） | `tsubasa-tun -mode server` | VPN 出口，给整台机器/代理供网 | yamabiko / Kodama |
-| `relay` | `tsubasa-server` | 承载**单个应用的 UDP**，转发到 `--upstream` | 该应用（如 WireGuard），**不是** yamabiko |
-
-relay 示例（对应 `-upstream 127.0.0.1:51820`）：
+## 常用命令
 
 ```sh
-sudo ./scripts/server/tsubasa-server.sh install --mode relay --upstream 127.0.0.1:51820
+sudo ./scripts/server/tsubasa-manager.sh status            # 各角色状态
+sudo ./scripts/server/tsubasa-manager.sh logs tun --follow # 实时日志
+sudo ./scripts/server/tsubasa-manager.sh show-config tun   # 查看配置（密码打码）
+sudo ./scripts/server/tsubasa-manager.sh edit tun          # 编辑配置
+sudo ./scripts/server/tsubasa-manager.sh restart tun
+sudo ./scripts/server/tsubasa-manager.sh update            # 升级到最新 release（可回滚）
+sudo ./scripts/server/tsubasa-manager.sh rollback
+sudo ./scripts/server/tsubasa-manager.sh doctor            # 诊断
+sudo ./scripts/server/tsubasa-manager.sh firewall status   # 防火墙状态 / 开放端口
+sudo ./scripts/server/tsubasa-manager.sh backup            # 备份配置
+sudo ./scripts/server/tsubasa-manager.sh uninstall tun [--purge]
 ```
 
-> 常见误区：relay 模式下手机会话能建立，但 yamabiko 发的是裸 IP 包，upstream（如 WireGuard）
-> 不认识它们，结果就是“代理能连、外网全部超时、`bytes_down` 一直是 0”。给 Kodama 用请选 `exit` 模式。
+## 文件位置
 
-## 常用安装参数
+- 可执行文件：`/usr/local/bin/tsubasa-*`
+- 配置：`/etc/tsubasa/{server,middle,tun}.env`（密码与启动参数）、`/etc/tsubasa/exit.toml`（tun）、`/etc/tsubasa/peers.toml`（多客户端）
+- systemd 单元：`tsubasa-{server,middle,tun}.service`
+- 备份：`/var/backups/tsubasa/`
 
-```
---mode exit|relay      默认 exit
---listen ADDR          默认 :15300
---tun-addr CIDR        exit 模式，默认 10.9.0.1/24（客户端默认 10.9.0.2/24）
---upstream HOST:PORT   relay 模式必填
---bin PATH             指定 tsubasa 可执行文件（默认从 PATH 找）
---password SECRET      共享密码（也可用 $TSUBASA_PASSWORD，或交互输入；已存在则沿用）
---obfs / --no-obfs     默认 --obfs（服务端开了 obfs，客户端必须 [obfs] enabled = true）
---streams / --no-streams  exit 模式，默认 --streams（TCP 走流模式，丢包时更快）
---fec / --no-fec       默认 --fec
---workers N            relay 模式，默认 2
-```
+## 注意
 
-## 多客户端
-
-- `tsubasa-tun -mode server` 默认就能同时服务多个客户端（最多 64 个），每个设备用不同的 `tun-addr`（如 `10.9.0.2/24`、`10.9.0.3/24`）。
-- 默认客户端之间互相隔离；需要互访（远程桌面、文件共享）时，在 `TSUBASA_FLAGS` 里加 `-client-to-client` 后 `restart`。
-
-## 排查
-
-```sh
-sudo ./scripts/server/tsubasa-server.sh status   # 服务状态 + UDP 监听端口
-sudo ./scripts/server/tsubasa-server.sh logs     # 实时日志
-sudo ss -lunp | grep 15300                       # 端口是否监听
-sudo journalctl -u tsubasa-exit --since "10 min ago"
-```
-
-客户端侧对照（Kodama）：
-
-- `GET /healthz` 返回 ok、`/nodes` 探测正常、但外网超时且 `bytes_down = 0` → 出口侧没转发，先看服务端日志。
-- 握手失败 → 检查密码、`obfs` 是否两端一致（服务端 `-obfs` 时客户端必须 `[obfs] enabled = true`）。
+- **obfs 必须两端一致**：服务端开了 obfs，客户端配置要保留 `[obfs] enabled = true`。
+- **gateway 模式**会改 IP 转发与 NAT，启动前确认 SSH 路由和防火墙，避免把自己锁在外面。
+- 多客户端时每台设备用不同的 `tun-addr`；默认客户端之间隔离，需要互访再加 `-client-to-client`。
