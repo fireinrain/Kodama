@@ -5,6 +5,7 @@ macOS 状态栏工具：控制 [yamabiko](https://github.com/AFK-in-RL/yamabiko)
 - 最低 **macOS 14**，**universal binary（arm64 + x86_64）**
 - SwiftUI + `MenuBarExtra`；Dock 图标可在设置里开关（默认显示）
 - 设计文档见 [`docs/DESIGN.md`](docs/DESIGN.md)，内核管理层设计见 [`docs/CORE_MANAGER_DESIGN.md`](docs/CORE_MANAGER_DESIGN.md)
+- 服务端部署与一键管理脚本：[`docs/SERVER.md`](docs/SERVER.md)（[`scripts/server/tsubasa-server.sh`](scripts/server/tsubasa-server.sh)）
 
 ## 截图
 
