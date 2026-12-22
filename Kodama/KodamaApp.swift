@@ -17,13 +17,21 @@ struct KodamaApp: App {
         }
         .menuBarExtraStyle(.menu)
 
-        WindowGroup("yamabiko 日志", id: "logs") {
+        // `Window`, not `WindowGroup`: the panel is one window, reopened.
+        Window(L("Kodama 面板"), id: "panel") {
+            PanelView()
+                .environment(appDelegate.controller)
+                .environment(appDelegate.settings)
+        }
+        .defaultSize(width: 720, height: 620)
+
+        WindowGroup(L("yamabiko 日志"), id: "logs") {
             LogWindowView()
                 .environment(appDelegate.controller)
         }
         .defaultSize(width: 880, height: 560)
 
-        WindowGroup("Kodama 设置", id: "settings") {
+        WindowGroup(L("Kodama 设置"), id: "settings") {
             SettingsView()
                 .environment(appDelegate.controller)
                 .environment(appDelegate.manager)
@@ -31,7 +39,7 @@ struct KodamaApp: App {
         }
         .defaultSize(width: 560, height: 420)
 
-        WindowGroup("关于", id: "about") {
+        WindowGroup(L("关于"), id: "about") {
             AboutView()
         }
         .windowResizability(.contentSize)

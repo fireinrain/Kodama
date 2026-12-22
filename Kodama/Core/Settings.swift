@@ -7,24 +7,25 @@ import Observation
 final class Settings {
     static let defaultConfigPath = NSHomeDirectory() + "/.config/kodama/yamabiko.toml"
 
-    static let defaultConfigTemplate = """
-    # Kodama 默认配置模板（代理模式，无需管理员权限）
-    # 请先修改 password / exits 为你自己的 tsubasa 服务信息，然后再启动。
+    static var defaultConfigTemplate: String {
+        """
+    # \(L("Kodama 默认配置模板（代理模式，无需管理员权限）"))
+    # \(L("请先修改 password / exits 为你自己的 tsubasa 服务信息，然后再启动。"))
 
     password = "CHANGE_ME_TO_YOUR_SHARED_SECRET"
     exits = ["home=server.example.com:15300"]
 
-    # 也可以用 nodes 配置多个 tsubasa:// 节点（会优先于 exits）；取消注释后按需修改。
+    # \(L("也可以用 nodes 配置多个 tsubasa:// 节点（会优先于 exits）；取消注释后按需修改。"))
     # nodes = [
     #   "tsubasa://pw1@main.example:443?transport=tcp&obfs=tls&sni=www.example.com#Main-TCP",
     #   "tsubasa://pw2@backup.example:15300#Backup-UDP"
     # ]
-    # active = "Main-TCP"   # 按节点名选择启动节点
+    # active = "Main-TCP"   # \(L("按节点名选择启动节点"))
 
-    # 本地 SOCKS5 代理监听地址
+    # \(L("本地 SOCKS5 代理监听地址"))
     socks-listen = "127.0.0.1:1080"
 
-    # Kodama 通过本地控制地址读取状态（必须是 loopback）
+    # \(L("Kodama 通过本地控制地址读取状态（必须是 loopback）"))
     control = "127.0.0.1:9301"
 
     [fec]
@@ -33,6 +34,7 @@ final class Settings {
     [obfs]
     enabled = true
     """
+    }
 
     var coreSource: CoreSource { didSet { persist() } }
     var corePath: String { didSet { persist() } }

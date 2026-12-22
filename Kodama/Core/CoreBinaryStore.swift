@@ -107,7 +107,7 @@ final class CoreBinaryStore {
 
         guard let parsed = Self.readVersion(target.path) else {
             try? fm.removeItem(at: targetDir)
-            throw CoreManagerError.installFailed("安装后的二进制无法执行 `yamabiko -version`")
+            throw CoreManagerError.installFailed(L("安装后的二进制无法执行 `yamabiko -version`"))
         }
 
         var manifest = readManifest()
@@ -128,7 +128,7 @@ final class CoreBinaryStore {
         let url = versionsRoot.appendingPathComponent(previous).appendingPathComponent("yamabiko")
         guard FileManager.default.isExecutableFile(atPath: url.path),
               let parsed = Self.readVersion(url.path) else {
-            throw CoreManagerError.installFailed("旧版本 \(previous) 已损坏，无法回滚")
+            throw CoreManagerError.installFailed(L("旧版本已损坏，无法回滚：") + previous)
         }
         manifest.activeVersion = previous
         manifest.previousVersion = nil

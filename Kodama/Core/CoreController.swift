@@ -81,7 +81,7 @@ final class CoreController {
         return nil
     }
 
-    var coreVersion: String { manager.activeBinary?.version ?? "未找到 yamabiko 核心" }
+    var coreVersion: String { manager.activeBinary?.version ?? L("未找到 yamabiko 核心") }
     var detectedCorePath: String { manager.activeBinary?.path ?? "" }
     var activeSource: CoreSource { manager.source }
 
@@ -116,8 +116,8 @@ final class CoreController {
             let changed = try ConfigModeEditor.apply(newMode, to: configPath)
             if changed {
                 noticeOverride = newMode == .tun
-                    ? "配置已改为网卡模式：socks-listen 已注释，可随时切回恢复。"
-                    : "配置已改回代理模式：已恢复 socks-listen。"
+                    ? L("配置已改为网卡模式：socks-listen 已注释，可随时切回恢复。")
+                    : L("配置已改回代理模式：已恢复 socks-listen。")
             }
         } catch {
             operationError = error.localizedDescription
@@ -129,9 +129,9 @@ final class CoreController {
     func restoreConfigBackup() {
         do {
             if try ConfigModeEditor.restoreBackup(for: configPath) {
-                noticeOverride = "已从备份恢复配置。"
+                noticeOverride = L("已从备份恢复配置。")
             } else {
-                noticeOverride = "没有可用的配置备份。"
+                noticeOverride = L("没有可用的配置备份。")
             }
         } catch {
             operationError = error.localizedDescription
@@ -208,14 +208,14 @@ final class CoreController {
                 // The manager's poll will publish the same status shortly; set it
                 // now so the menu reacts immediately.
                 operationError = nil
-                noticeOverride = "已切换到 \(name)；已有连接会在原出口自然结束。"
+                noticeOverride = L("已切换到") + " \(name)" + L("；已有连接会在原出口自然结束。")
                 _ = newStatus
             case .restartPending(let text):
                 restartRecommended = true
-                noticeOverride = "节点 \(name) 已记入配置，需要重启核心：\(text)"
+                noticeOverride = L("节点") + " \(name) " + L("已记入配置，需要重启核心：") + text
             }
         } catch {
-            operationError = "切换失败：\(error.localizedDescription)"
+            operationError = L("切换失败：") + error.localizedDescription
         }
     }
 
@@ -232,7 +232,7 @@ final class CoreController {
         do {
             nodes = try await manager.apiClient.nodes()
         } catch {
-            operationError = "读取节点失败：\(error.localizedDescription)"
+            operationError = L("读取节点失败：") + error.localizedDescription
         }
     }
 

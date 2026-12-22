@@ -19,11 +19,11 @@ enum ConfigModeEditor {
     @discardableResult
     static func apply(_ mode: CoreMode, to path: String) throws -> Bool {
         guard !path.isEmpty else {
-            throw CoreManagerError.invalidConfig("未设置配置文件路径")
+            throw CoreManagerError.invalidConfig(L("未设置配置文件路径"))
         }
         let url = URL(fileURLWithPath: path)
         guard let text = try? String(contentsOf: url, encoding: .utf8) else {
-            throw CoreManagerError.invalidConfig("无法读取配置文件：\(path)")
+            throw CoreManagerError.invalidConfig(L("无法读取配置文件：") + path)
         }
 
         let backup = backupURL(for: path)

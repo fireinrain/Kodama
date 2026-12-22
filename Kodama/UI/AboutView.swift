@@ -26,6 +26,10 @@ struct WindowActivation: NSViewRepresentable {
 }
 
 struct AboutView: View {
+
+    @AppStorage("panelLang") private var langRaw = PanelLang.zh.rawValue
+    private var lang: PanelLang { PanelLang(rawValue: langRaw) ?? .zh }
+    private func tr(_ zh: String) -> String { PanelStrings.tr(zh, language: lang) }
     private let version: String
     private let build: String
     private let copyright: String
@@ -51,7 +55,7 @@ struct AboutView: View {
             VStack(spacing: 3) {
                 Text("Kodama")
                     .font(.largeTitle.bold())
-                Text("yamabiko 的 macOS 状态栏控制器")
+                Text(tr("yamabiko 的 macOS 状态栏控制器"))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
@@ -59,8 +63,8 @@ struct AboutView: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 6) {
-                LabeledContent("版本", value: "\(version) (build \(build))")
-                LabeledContent("构建时间", value: buildTime)
+                LabeledContent(tr("版本"), value: "\(tr(version)) (build \(build))")
+                LabeledContent(tr("构建时间"), value: tr(buildTime))
             }
             .frame(width: 260)
 

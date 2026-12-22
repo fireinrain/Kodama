@@ -93,8 +93,8 @@ final class CoreProcessManager {
         activeBinary = store.activeBinary(for: source, manualPath: settings.corePath)
         if activeBinary == nil {
             notice = source == .bundled
-                ? "内置内核未打包或不可执行；可在设置里切换到外部内核。"
-                : "外部内核不可用；请在设置中下载或指定路径。"
+                ? L("内置内核未打包或不可执行；可在设置里切换到外部内核。")
+                : L("外部内核不可用；请在设置中下载或指定路径。")
         }
     }
 
@@ -110,7 +110,7 @@ final class CoreProcessManager {
         prepare()
         processState = .stopped
         if activeBinary != nil {
-            notice = newSource == .bundled ? "已切换到内置内核。" : "已切换到外部内核。"
+            notice = newSource == .bundled ? L("已切换到内置内核。") : L("已切换到外部内核。")
         }
     }
 
@@ -123,7 +123,7 @@ final class CoreProcessManager {
         processState = .running
         lastStatus = try? await client.status()
         startedAt = Date() // approximate; Kodama did not launch this process
-        notice = "已接管外部启动的 yamabiko；仍可通过 Kodama 切换出口或停止。"
+        notice = L("已接管外部启动的 yamabiko；仍可通过 Kodama 切换出口或停止。")
         startPolling()
     }
 
@@ -132,32 +132,32 @@ final class CoreProcessManager {
 
         guard let binary = activeBinary else {
             throw CoreManagerError.binaryUnavailable(
-                source == .bundled ? "内置内核不可用" : "外部内核未下载或未指定路径"
+                source == .bundled ? L("内置内核不可用") : L("外部内核未下载或未指定路径")
             )
         }
         guard FileManager.default.fileExists(atPath: configPath) else {
-            throw CoreManagerError.invalidConfig("配置文件不存在：\(configPath)")
+            throw CoreManagerError.invalidConfig(L("配置文件不存在：") + configPath)
         }
         guard let info = ConfigInspector.load(at: configPath) else {
-            throw CoreManagerError.invalidConfig("无法读取：\(configPath)")
+            throw CoreManagerError.invalidConfig(L("无法读取：") + configPath)
         }
         guard info.hasControl else {
-            throw CoreManagerError.invalidConfig("配置缺少 control，例如 control = \"127.0.0.1:9301\"")
+            throw CoreManagerError.invalidConfig(L("配置缺少 control，例如 control = \"127.0.0.1:9301\""))
         }
         configure(controlPort: ConfigInspector.controlPort(from: info.controlAddress, fallback: controlPort))
 
         if mode == .tun {
             guard !info.isProxyMode else {
-                throw CoreManagerError.invalidConfig("配置里仍有 socks-listen；请先在菜单切换到网卡模式以自动修改配置")
+                throw CoreManagerError.invalidConfig(L("配置里仍有 socks-listen；请先在菜单切换到网卡模式以自动修改配置"))
             }
             guard info.isTunMode else {
-                throw CoreManagerError.invalidConfig("网卡模式需要 tun-addr，例如 tun-addr = \"10.9.0.2/24\"")
+                throw CoreManagerError.invalidConfig(L("网卡模式需要 tun-addr，例如 tun-addr = \"10.9.0.2/24\""))
             }
             try await startElevated(binary: binary, configPath: configPath)
             return
         }
         guard info.isProxyMode else {
-            throw CoreManagerError.invalidConfig("配置没有 socks-listen；请在菜单切换到网卡模式，或补上 socks-listen")
+            throw CoreManagerError.invalidConfig(L("配置没有 socks-listen；请在菜单切换到网卡模式，或补上 socks-listen"))
         }
 
         processState = .starting
@@ -205,7 +205,7 @@ final class CoreProcessManager {
             try? await Task.sleep(nanoseconds: 200_000_000)
         }
         if process.isRunning {
-            processState = .failed("核心已启动，但 127.0.0.1:\(client.port) 的控制地址无响应")
+            processState = .failed(L("核心已启动，但控制地址无响应：") + "127.0.0.1:\(client.port)")
         }
     }
 
@@ -261,9 +261,9 @@ final class CoreProcessManager {
             processState = .stopped
             let trimmed = errText.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.contains("-128") || trimmed.lowercased().contains("cancel") {
-                throw CoreManagerError.invalidConfig("已取消管理员授权")
+                throw CoreManagerError.invalidConfig(L("已取消管理员授权"))
             }
-            throw CoreManagerError.invalidConfig(trimmed.isEmpty ? "无法以管理员权限启动核心" : trimmed)
+            throw CoreManagerError.invalidConfig(trimmed.isEmpty ? L("无法以管理员权限启动核心") : trimmed)
         }
         elevatedPID = pid_t(outText.trimmingCharacters(in: .whitespacesAndNewlines))
         adopted = false
@@ -274,14 +274,14 @@ final class CoreProcessManager {
                 processState = .running
                 lastStatus = try? await client.status()
                 startedAt = Date()
-                notice = "网卡模式已启动（管理员权限）；退出时会通过 POST /quit 恢复路由与 DNS。"
+                notice = L("网卡模式已启动（管理员权限）；退出时会通过 POST /quit 恢复路由与 DNS。")
                 startPolling()
                 return
             }
             if let pid = elevatedPID, !Self.isAlive(pid) { break }
             try? await Task.sleep(nanoseconds: 200_000_000)
         }
-        processState = .failed("网卡模式核心已启动，但 127.0.0.1:\(client.port) 控制地址无响应")
+        processState = .failed(L("核心已启动，但控制地址无响应：") + "127.0.0.1:\(client.port)")
     }
 
     private static func shellQuote(_ value: String) -> String {
@@ -313,7 +313,7 @@ final class CoreProcessManager {
         do {
             try await client.quit()
         } catch {
-            appendLocalLog("POST /quit 失败：\(error.localizedDescription)\n")
+            appendLocalLog(L("POST /quit 失败：") + error.localizedDescription + "\n")
         }
 
         if let process {
@@ -323,7 +323,7 @@ final class CoreProcessManager {
             }
             if process.isRunning {
                 process.terminate() // SIGTERM only; yamabiko restores routes/DNS itself
-                appendLocalLog("停止超时，已发送 SIGTERM。\n")
+                appendLocalLog(L("停止超时，已发送 SIGTERM。") + "\n")
             }
         } else {
             // Adopted or elevated core: wait for the control plane to disappear.
@@ -332,7 +332,7 @@ final class CoreProcessManager {
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
             if let elevatedPID, await client.healthz() {
-                appendLocalLog("核心仍在运行（管理员进程 \(elevatedPID)）：可重试，或在终端执行 sudo kill \(elevatedPID)。\n")
+                appendLocalLog(L("核心仍在运行（管理员进程）") + " \(elevatedPID)：" + L("可重试，或在终端执行 sudo kill") + " \(elevatedPID)。\n")
             }
         }
 
@@ -347,7 +347,7 @@ final class CoreProcessManager {
         startedAt = nil
         bytesUpPerSec = 0
         bytesDownPerSec = 0
-        notice = "yamabiko 已停止；路由与 DNS 应由核心自行恢复。"
+        notice = L("yamabiko 已停止；路由与 DNS 应由核心自行恢复。")
     }
 
     /// Best-effort synchronous shutdown for app termination. Prefer graceful
@@ -449,8 +449,8 @@ final class CoreProcessManager {
         if case .stopping = processState {
             processState = .stopped
         } else {
-            processState = .failed("yamabiko 意外退出（状态 \(ended.terminationStatus)）")
-            notice = "核心意外退出，请查看日志。"
+            processState = .failed(L("yamabiko 意外退出（状态）") + " \(ended.terminationStatus)")
+            notice = L("核心意外退出，请查看日志。")
         }
     }
 
@@ -494,7 +494,7 @@ final class CoreProcessManager {
         if source == .downloaded {
             activeBinary = binary
         }
-        notice = "已安装内核 \(binary.version) (\(binary.arch))；重启核心后生效。"
+        notice = L("已安装内核") + " \(binary.version) (\(binary.arch))" + L("；重启核心后生效。")
     }
 
     func rollback() async throws {
@@ -503,7 +503,7 @@ final class CoreProcessManager {
             if let binary = try store.rollback() {
                 downloadedBinary = binary
                 if source == .downloaded { activeBinary = binary }
-                notice = "已回退到内核 \(binary.version)；重启核心后生效。"
+                notice = L("已回退到内核") + " \(binary.version)" + L("；重启核心后生效。")
             }
             updateState = .idle
         } catch {
@@ -558,20 +558,20 @@ final class CoreProcessManager {
         if !healthy {
             if let pid = elevatedPID, !Self.isAlive(pid) {
                 elevatedPID = nil
-                setState(.failed("网卡模式核心已退出（PID \(pid)）"))
+                setState(.failed(L("网卡模式核心已退出（PID）") + " \(pid)"))
                 notice = "核心意外退出，请查看日志。"
                 stopPolling()
                 return
             }
             if process?.isRunning == true || adopted || elevatedPID != nil {
-                setState(.degraded("控制地址无响应，正在重试"))
+                setState(.degraded(L("控制地址无响应，正在重试")))
             }
         } else {
             do {
                 let status = try await client.status()
                 sampleRates(status, publish: !menuOpen)
-                setState(status.finishing == true
-                    ? .degraded("核心正在结束会话")
+                setState(status.isFinishing
+                    ? .degraded(L("核心正在结束会话"))
                     : .running)
                 if !menuOpen {
                     // Publish only when something visible actually changed.
@@ -582,7 +582,7 @@ final class CoreProcessManager {
                     }
                 }
             } catch {
-                setState(.degraded("状态读取失败：\(error.localizedDescription)"))
+                setState(.degraded(L("状态读取失败：") + error.localizedDescription))
             }
         }
         if !menuOpen {
@@ -596,7 +596,8 @@ final class CoreProcessManager {
         parts.append(status.active ?? "")
         parts.append(status.version ?? "")
         parts.append((status.exits ?? []).joined(separator: ","))
-        parts.append(String(status.finishing ?? false))
+        parts.append(String(status.isFinishing))
+        parts.append(status.finishing.map(\.name).joined(separator: ","))
         parts.append(String(stats?.bytesUp ?? 0))
         parts.append(String(stats?.bytesDown ?? 0))
         parts.append(String(stats?.rttMs ?? 0))

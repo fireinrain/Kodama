@@ -19,29 +19,29 @@ struct CoreReleaseFetcher {
         let (data, response) = try await session.data(from: url)
         guard let http = response as? HTTPURLResponse, http.statusCode == 200 else {
             let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-            throw CoreManagerError.downloadFailed("GitHub Releases 返回 HTTP \(status)")
+            throw CoreManagerError.downloadFailed("GitHub Releases HTTP \(status)")
         }
 
         let release = try JSONDecoder().decode(GitHubRelease.self, from: data)
         let version = release.tagName.trimmingCharacters(in: CharacterSet(charactersIn: "v"))
         guard !version.isEmpty else {
-            throw CoreManagerError.downloadFailed("发布版本号为空")
+            throw CoreManagerError.downloadFailed(L("发布版本号为空"))
         }
 
         let goArch = CoreBinaryStore.goArch(arch)
         let archiveName = "yamabiko-\(version)-darwin-\(goArch).tar.gz"
         let checksumName = "SHA256SUMS-\(version)"
         guard let archive = release.assets.first(where: { $0.name == archiveName }) else {
-            throw CoreManagerError.downloadFailed("发布 \(version) 没有 \(archiveName)，请确认该架构有官方包")
+            throw CoreManagerError.downloadFailed(L("发布") + " \(version) " + L("没有对应架构的官方包：") + archiveName)
         }
         guard let checksums = release.assets.first(where: { $0.name == checksumName }) else {
-            throw CoreManagerError.downloadFailed("发布 \(version) 缺少 \(checksumName)")
+            throw CoreManagerError.downloadFailed(L("发布缺少校验文件：") + "\(version) / \(checksumName)")
         }
 
         let (checksumData, checksumResponse) = try await session.data(from: checksums.url)
         guard (checksumResponse as? HTTPURLResponse)?.statusCode == 200,
               let checksumText = String(data: checksumData, encoding: .utf8) else {
-            throw CoreManagerError.downloadFailed("无法读取 \(checksumName)")
+            throw CoreManagerError.downloadFailed(L("无法读取校验文件：") + checksumName)
         }
         let expected = Self.sha256(for: archiveName, in: checksumText)
 
@@ -64,7 +64,7 @@ struct CoreReleaseFetcher {
         let (bytes, response) = try await session.bytes(from: release.archiveURL)
         let expectedLength = (response as? HTTPURLResponse)?.expectedContentLength ?? -1
         guard let output = try? FileHandle(forWritingTo: createEmptyFile(at: tempURL)) else {
-            throw CoreManagerError.downloadFailed("无法创建临时文件")
+            throw CoreManagerError.downloadFailed(L("无法创建临时文件"))
         }
         defer { try? output.close() }
 
@@ -94,13 +94,13 @@ struct CoreReleaseFetcher {
 
     func verify(_ fileURL: URL, against release: CoreRelease) throws {
         guard let expected = release.expectedSHA256 else {
-            throw CoreManagerError.downloadFailed("发布页没有给出 \(release.archiveName) 的 SHA256")
+            throw CoreManagerError.downloadFailed(L("发布页没有给出 SHA256：") + release.archiveName)
         }
         let data: Data
         do {
             data = try Data(contentsOf: fileURL)
         } catch {
-            throw CoreManagerError.downloadFailed("读取下载文件失败：\(error.localizedDescription)")
+            throw CoreManagerError.downloadFailed(L("读取下载文件失败：") + error.localizedDescription)
         }
         let actual = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
         guard actual.caseInsensitiveCompare(expected) == .orderedSame else {
@@ -117,7 +117,7 @@ struct CoreReleaseFetcher {
         let goArch = CoreBinaryStore.goArch(release.arch)
         let member = "yamabiko-\(release.version)-darwin-\(goArch)/yamabiko"
         guard !member.contains("..") else {
-            throw CoreManagerError.installFailed("归档成员名非法")
+            throw CoreManagerError.installFailed(L("归档成员名非法"))
         }
 
         let process = Process()
@@ -134,13 +134,13 @@ struct CoreReleaseFetcher {
         process.waitUntilExit()
         guard process.terminationStatus == 0 else {
             let message = String(data: errorData, encoding: .utf8) ?? ""
-            throw CoreManagerError.installFailed("解包失败：\(message.trimmingCharacters(in: .whitespacesAndNewlines))")
+            throw CoreManagerError.installFailed(L("解包失败：") + message.trimmingCharacters(in: .whitespacesAndNewlines))
         }
 
         let binary = tempDir.appendingPathComponent(member)
         guard FileManager.default.isExecutableFile(atPath: binary.path) ||
                 FileManager.default.fileExists(atPath: binary.path) else {
-            throw CoreManagerError.installFailed("归档内没有 \(member)")
+            throw CoreManagerError.installFailed(L("归档内没有：") + member)
         }
         return binary
     }

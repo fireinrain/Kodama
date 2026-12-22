@@ -13,10 +13,16 @@ macOS 状态栏工具：控制 [yamabiko](https://github.com/AFK-in-RL/yamabiko)
 
 ## 截图
 
+<details>
+<summary>展开查看截图</summary>
+
 <p align="center">
   <img src="docs/image.png" width="420" alt="菜单栏菜单">
   <img src="docs/image2.png" width="420" alt="设置窗口">
+  <img src="docs/image3.png" width="420" alt="面板">
 </p>
+
+</details>
 
 ## 已实现
 

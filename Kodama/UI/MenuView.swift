@@ -5,14 +5,18 @@ struct MenuView: View {
     @Environment(CoreController.self) private var controller
     @Environment(\.openWindow) private var openWindow
 
+    @AppStorage("panelLang") private var langRaw = PanelLang.zh.rawValue
+    private var lang: PanelLang { PanelLang(rawValue: langRaw) ?? .zh }
+    private func tr(_ zh: String) -> String { PanelStrings.tr(zh, language: lang) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Button {
                 Task { await controller.toggle() }
             } label: {
                 Label(controller.isRunning
-                        ? "停止 yamabiko"
-                        : (controller.mode == .tun ? "启动 yamabiko（需管理员）" : "启动 yamabiko"),
+                        ? tr("停止 yamabiko")
+                        : (controller.mode == .tun ? tr("启动 yamabiko（需管理员）") : tr("启动 yamabiko")),
                       systemImage: controller.isRunning ? "stop.circle" : "play.circle")
             }
             .disabled(controller.isBusy)
@@ -21,7 +25,7 @@ struct MenuView: View {
             Button {
                 Task { await controller.restart() }
             } label: {
-                Label("重启核心", systemImage: "arrow.clockwise")
+                Label(tr("重启核心"), systemImage: "arrow.clockwise")
             }
             .disabled(controller.isBusy || !controller.isRunning)
 
@@ -29,7 +33,7 @@ struct MenuView: View {
                 Button {
                     Task { await controller.restart() }
                 } label: {
-                    Label("需要重启以应用新节点", systemImage: "exclamationmark.circle")
+                    Label(tr("需要重启以应用新节点"), systemImage: "exclamationmark.circle")
                 }
                 .foregroundStyle(.orange)
             }
@@ -44,49 +48,51 @@ struct MenuView: View {
 
             Divider()
             Button {
-                openWindow(id: "logs")
+                openWindow(id: "panel")
             } label: {
-                Label("查看日志", systemImage: "doc.text.magnifyingglass")
+                Label(tr("面板"), systemImage: "rectangle.grid.1x2")
             }
-            .keyboardShortcut("L")
+            .keyboardShortcut("P")
 
             configMenu
+
+            Button {
+                openWindow(id: "logs")
+            } label: {
+                Label(tr("查看日志"), systemImage: "doc.text.magnifyingglass")
+            }
+            .keyboardShortcut("L")
 
             Divider()
             Button {
                 openWindow(id: "about")
             } label: {
-                Label("关于", systemImage: "info.circle")
+                Label(tr("关于"), systemImage: "info.circle")
             }
 
-            Button("退出") {
+            Button(tr("退出")) {
                 NSApp.terminate(nil)
             }
             .keyboardShortcut("Q")
         }
         .onAppear {
-            // SwiftUI rebuilds the NSMenu on every published change, which
-            // resets hover state and makes submenu arrows flicker. Pause the
-            // status poll while the menu is open; it resumes on close.
-            controller.suspendStatusPolling()
+            // Menu-open detection lives in AppDelegate (NSMenu tracking
+            // notifications): onAppear/onDisappear do not reliably pair here.
             Task {
                 await controller.refreshNodesIfStale()
                 await controller.refreshLogs()
             }
-        }
-        .onDisappear {
-            controller.resumeStatusPolling()
         }
     }
 
     // MARK: - Core status row
 
     private var coreState: String {
-        if controller.detectedCorePath.isEmpty { return "缺失" }
+        if controller.detectedCorePath.isEmpty { return tr("缺失") }
         switch controller.phase {
-        case .running, .switching: return "运行中"
-        case .degraded: return "降级"
-        case .starting, .stopping, .stopped, .error: return "未运行"
+        case .running, .switching: return tr("运行中")
+        case .degraded: return tr("降级")
+        case .starting, .stopping, .stopped, .error: return tr("未运行")
         }
     }
 
@@ -109,7 +115,7 @@ struct MenuView: View {
     }
 
     private var coreStatusRow: some View {
-        var text = AttributedString("核心状态：")
+        var text = AttributedString(tr("核心状态："))
         text.foregroundColor = .secondary
         var state = AttributedString(coreState)
         state.foregroundColor = coreStateColor
@@ -146,7 +152,7 @@ struct MenuView: View {
             } label: {
                 HStack {
                     if controller.mode == .proxy { Image(systemName: "checkmark") }
-                    Text("代理模式（无需管理员）")
+                    Text(tr("代理模式（无需管理员）"))
                 }
             }
             Button {
@@ -154,11 +160,11 @@ struct MenuView: View {
             } label: {
                 HStack {
                     if controller.mode == .tun { Image(systemName: "checkmark") }
-                    Text("网卡模式（需管理员授权）")
+                    Text(tr("网卡模式（需管理员授权）"))
                 }
             }
         } label: {
-            Label("运行模式：\(controller.modeText)", systemImage: "arrow.left.arrow.right")
+            Label(tr("运行模式：") + tr(controller.modeText), systemImage: "arrow.left.arrow.right")
         }
         .disabled(controller.isRunning || controller.isBusy)
     }
@@ -167,7 +173,7 @@ struct MenuView: View {
         Menu {
             let exits = controller.status?.exits ?? []
             if exits.isEmpty {
-                Text(controller.isRunning ? "配置中没有 exits / nodes" : "启动后可用")
+                Text(controller.isRunning ? tr("配置中没有 exits / nodes") : tr("启动后可用"))
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(exits, id: \.self) { exit in
@@ -182,7 +188,7 @@ struct MenuView: View {
                 }
             }
         } label: {
-            Label("出口：\(controller.currentExit.isEmpty ? "—" : controller.currentExit)",
+            Label(tr("出口：") + (controller.currentExit.isEmpty ? "—" : controller.currentExit),
                   systemImage: "server.rack")
         }
         .disabled(!controller.isRunning)
@@ -191,7 +197,7 @@ struct MenuView: View {
     private var nodesMenu: some View {
         Menu {
             if controller.nodes.isEmpty {
-                Text("未获取到节点").foregroundStyle(.secondary)
+                Text(tr("未获取到节点")).foregroundStyle(.secondary)
             }
             ForEach(controller.nodes) { node in
                 Button {
@@ -213,10 +219,10 @@ struct MenuView: View {
             Button {
                 Task { await controller.refreshNodes() }
             } label: {
-                Label("刷新节点状态", systemImage: "arrow.clockwise")
+                Label(tr("刷新节点状态"), systemImage: "arrow.clockwise")
             }
         } label: {
-            Label("节点（tsubasa://）", systemImage: "list.bullet")
+            Label(tr("节点（tsubasa://）"), systemImage: "list.bullet")
         }
         .disabled(!controller.isRunning)
     }
@@ -226,7 +232,7 @@ struct MenuView: View {
             let lanes = controller.status?.lanes ?? []
             let exits = controller.status?.exits ?? []
             if lanes.isEmpty {
-                Text("当前配置没有 lanes").foregroundStyle(.secondary)
+                Text(tr("当前配置没有 lanes")).foregroundStyle(.secondary)
             } else {
                 ForEach(lanes) { lane in
                     Menu {
@@ -250,7 +256,7 @@ struct MenuView: View {
                 }
             }
         } label: {
-            Label("Lane 线路", systemImage: "network")
+            Label(tr("Lane 线路"), systemImage: "network")
         }
         .disabled(!controller.isRunning || (controller.status?.lanes?.isEmpty ?? true))
     }
@@ -261,14 +267,14 @@ struct MenuView: View {
                 let url = URL(fileURLWithPath: controller.configPath)
                 NSWorkspace.shared.activateFileViewerSelecting([url])
             } label: {
-                Label("在 Finder 中显示配置文件", systemImage: "folder")
+                Label(tr("在 Finder 中显示配置文件"), systemImage: "folder")
             }
             .disabled(!FileManager.default.fileExists(atPath: controller.configPath))
 
             Button {
                 NSWorkspace.shared.open(URL(fileURLWithPath: controller.configPath))
             } label: {
-                Label("用文本编辑器打开配置", systemImage: "square.and.pencil")
+                Label(tr("用文本编辑器打开配置"), systemImage: "square.and.pencil")
             }
             .disabled(!FileManager.default.fileExists(atPath: controller.configPath))
 
@@ -276,10 +282,10 @@ struct MenuView: View {
             Button {
                 openWindow(id: "settings")
             } label: {
-                Label("设置…", systemImage: "gearshape")
+                Label(tr("设置…"), systemImage: "gearshape")
             }
         } label: {
-            Label("配置", systemImage: "doc.text")
+            Label(tr("配置"), systemImage: "doc.text")
         }
         // Lock the whole configuration entry while the core runs.
         .disabled(controller.isRunning || controller.isBusy)

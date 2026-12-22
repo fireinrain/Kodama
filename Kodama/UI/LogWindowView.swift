@@ -3,6 +3,10 @@ import SwiftUI
 
 struct LogWindowView: View {
     @Environment(CoreController.self) private var controller
+
+    @AppStorage("panelLang") private var langRaw = PanelLang.zh.rawValue
+    private var lang: PanelLang { PanelLang(rawValue: langRaw) ?? .zh }
+    private func tr(_ zh: String) -> String { PanelStrings.tr(zh, language: lang) }
     @State private var search = ""
     @State private var autoScroll = true
 
@@ -15,13 +19,13 @@ struct LogWindowView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                TextField("搜索日志", text: $search)
+                TextField(tr("搜索日志"), text: $search)
                     .textFieldStyle(.roundedBorder)
                     .frame(maxWidth: 260)
-                Toggle("自动滚动", isOn: $autoScroll)
+                Toggle(tr("自动滚动"), isOn: $autoScroll)
                 Spacer()
-                Button("刷新") { Task { await controller.refreshLogs() } }
-                Button("导出…") { exportLogs() }
+                Button(tr("刷新")) { Task { await controller.refreshLogs() } }
+                Button(tr("导出…")) { exportLogs() }
             }
             .padding(10)
 

@@ -67,11 +67,11 @@ enum CoreManagerError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .binaryUnavailable(let detail): return "内核不可用：\(detail)"
-        case .invalidConfig(let detail): return "配置不合规：\(detail)"
-        case .downloadFailed(let detail): return "下载失败：\(detail)"
-        case .checksumMismatch: return "校验失败：SHA256 与发布页不一致"
-        case .installFailed(let detail): return "安装失败：\(detail)"
+        case .binaryUnavailable(let detail): return L("内核不可用：") + detail
+        case .invalidConfig(let detail): return L("配置不合规：") + detail
+        case .downloadFailed(let detail): return L("下载失败：") + detail
+        case .checksumMismatch: return L("校验失败：SHA256 与发布页不一致")
+        case .installFailed(let detail): return L("安装失败：") + detail
         }
     }
 }
