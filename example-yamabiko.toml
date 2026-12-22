@@ -1,0 +1,18 @@
+# Example config for trying Kodama's P0 (proxy mode, no administrator rights).
+# Copy to ~/Library/Application Support/Kodama/yamabiko.toml and fill in your
+# own server and password, or pick the file in Kodama's Settings window.
+
+password = "a long random secret shared with your tsubasa-tun server"
+exits = ["home=server.example:15300"]
+
+# Proxy mode: no root/Administrator needed. Remove tun-addr for this mode.
+socks-listen = "127.0.0.1:1080"
+
+# Kodama reads the control plane; keep it on loopback.
+control = "127.0.0.1:9301"
+
+[fec]
+enabled = true
+
+[obfs]
+enabled = true

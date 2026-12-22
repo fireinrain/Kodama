@@ -1,0 +1,84 @@
+import AppKit
+import SwiftUI
+
+/// LSUIElement apps are not activated automatically when a SwiftUI WindowGroup
+/// opens. This grabs the hosting NSWindow and brings it forward explicitly.
+struct WindowActivation: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            guard let window = view.window else { return }
+            // `makeKeyAndOrderFront` is a no-op here: an LSUIElement app cannot
+            // become frontmost. `orderFrontRegardless` lifts the window above
+            // other apps' windows without forcing activation.
+            // An accessory app cannot become frontmost, so a normal-level
+            // window still lands behind the active app. Floating level keeps
+            // the panel visible above other apps until it is closed.
+            window.level = .floating
+            window.orderFrontRegardless()
+            window.makeKey()
+            NSApp.activate(ignoringOtherApps: true)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+}
+
+struct AboutView: View {
+    private let version: String
+    private let build: String
+    private let copyright: String
+    private let buildTime: String
+
+    init() {
+        let bundle = Bundle.main
+        version = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "未知"
+        build = bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "未知"
+        copyright = bundle.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String ?? ""
+        buildTime = Self.executableBuildTime()
+    }
+
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "tram.fill")
+                .font(.system(size: 46))
+                .foregroundStyle(.green)
+
+            VStack(spacing: 3) {
+                Text("Kodama")
+                    .font(.largeTitle.bold())
+                Text("yamabiko 的 macOS 状态栏控制器")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+
+            Divider()
+
+            VStack(alignment: .leading, spacing: 6) {
+                LabeledContent("版本", value: "\(version) (build \(build))")
+                LabeledContent("构建时间", value: buildTime)
+            }
+            .frame(width: 260)
+
+            Text(copyright)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
+        .padding(28)
+        .frame(width: 360)
+        .background(WindowActivation())
+    }
+
+    /// The executable's write time is the closest thing to a build date without
+    /// adding a generated source phase to the project.
+    private static func executableBuildTime() -> String {
+        guard let path = Bundle.main.executablePath,
+              let attributes = try? FileManager.default.attributesOfItem(atPath: path),
+              let date = attributes[.creationDate] as? Date else { return "未知" }
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+        return formatter.string(from: date)
+    }
+}

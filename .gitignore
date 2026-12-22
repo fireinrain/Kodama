@@ -1,0 +1,12 @@
+.DS_Store
+xcuserdata/
+*.xcuserstate
+/build/
+/DerivedData/
+/.private/
+# Bundled yamabiko binaries are built by scripts/update-bundled-core.sh / CI.
+Kodama/Resources/Core/yamabiko-arm64
+Kodama/Resources/Core/yamabiko-x86_64
+Kodama/Resources/Core/VERSION.txt
+# Keep the folder.
+!Kodama/Resources/Core/.gitkeep

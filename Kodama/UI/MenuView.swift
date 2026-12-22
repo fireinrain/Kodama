@@ -1,0 +1,275 @@
+import AppKit
+import SwiftUI
+
+struct MenuView: View {
+    @Environment(CoreController.self) private var controller
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                Task { await controller.toggle() }
+            } label: {
+                Label(controller.isRunning ? "停止 yamabiko" : "启动 yamabiko",
+                      systemImage: controller.isRunning ? "stop.circle" : "play.circle")
+            }
+            .disabled(controller.isBusy)
+            .keyboardShortcut("S")
+
+            Button {
+                Task { await controller.restart() }
+            } label: {
+                Label("重启核心", systemImage: "arrow.clockwise")
+            }
+            .disabled(controller.isBusy || !controller.isRunning)
+
+            if controller.restartRecommended {
+                Button {
+                    Task { await controller.restart() }
+                } label: {
+                    Label("需要重启以应用新节点", systemImage: "exclamationmark.circle")
+                }
+                .foregroundStyle(.orange)
+            }
+
+            Divider()
+            coreStatusRow
+            messageRow
+            modeMenu
+            exitMenu
+            nodesMenu
+            lanesMenu
+
+            Divider()
+            Button {
+                openWindow(id: "logs")
+            } label: {
+                Label("查看日志", systemImage: "doc.text.magnifyingglass")
+            }
+            .keyboardShortcut("L")
+
+            configMenu
+
+            Divider()
+            Button {
+                openWindow(id: "about")
+            } label: {
+                Label("关于", systemImage: "info.circle")
+            }
+
+            Button("退出") {
+                NSApp.terminate(nil)
+            }
+            .keyboardShortcut("Q")
+        }
+        .onAppear {
+            Task {
+                await controller.refreshNodesIfStale()
+                await controller.refreshLogs()
+            }
+        }
+    }
+
+    // MARK: - Core status row
+
+    private var coreState: String {
+        if controller.detectedCorePath.isEmpty { return "缺失" }
+        switch controller.phase {
+        case .running, .switching: return "运行中"
+        case .degraded: return "降级"
+        case .starting, .stopping, .stopped, .error: return "未运行"
+        }
+    }
+
+    private var coreStateColor: Color {
+        if controller.detectedCorePath.isEmpty { return .red }
+        switch controller.phase {
+        case .running: return .green
+        case .degraded, .starting, .switching, .stopping: return .orange
+        case .stopped: return .secondary
+        case .error: return .red
+        }
+    }
+
+    private var coreStatusDetail: String? {
+        guard controller.isRunning else { return nil }
+        var parts: [String] = []
+        if let uptime = controller.uptimeText { parts.append(uptime) }
+        parts.append("↓ \(CoreController.formatRate(controller.bytesDownPerSec)) ↑ \(CoreController.formatRate(controller.bytesUpPerSec))")
+        return parts.joined(separator: " · ")
+    }
+
+    private var coreStatusRow: some View {
+        var text = AttributedString("核心状态：")
+        text.foregroundColor = .secondary
+        var state = AttributedString(coreState)
+        state.foregroundColor = coreStateColor
+        text.append(state)
+        if let detail = coreStatusDetail {
+            var suffix = AttributedString(" · \(detail)")
+            suffix.foregroundColor = .secondary
+            text.append(suffix)
+        }
+        return Text(text)
+    }
+
+    @ViewBuilder
+    private var messageRow: some View {
+        if let error = controller.lastError, !error.isEmpty {
+            Text(error)
+                .font(.caption)
+                .foregroundStyle(.red)
+                .lineLimit(2)
+        } else if let notice = controller.notice, !notice.isEmpty {
+            Text(notice)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(2)
+        }
+    }
+
+    // MARK: - Menus
+
+    private var modeMenu: some View {
+        Menu {
+            Button {
+                if controller.mode != .proxy { controller.mode = .proxy }
+            } label: {
+                HStack {
+                    if controller.mode == .proxy { Image(systemName: "checkmark") }
+                    Text("代理模式（无需管理员）")
+                }
+            }
+            Button {
+                // P0 does not have the privileged helper yet.
+            } label: {
+                HStack {
+                    Text("网卡模式（P2 实现，暂不可用）")
+                }
+            }
+            .disabled(true)
+        } label: {
+            Label("运行模式：\(controller.modeText)", systemImage: "arrow.left.arrow.right")
+        }
+    }
+
+    private var exitMenu: some View {
+        Menu {
+            let exits = controller.status?.exits ?? []
+            if exits.isEmpty {
+                Text(controller.isRunning ? "配置中没有 exits / nodes" : "启动后可用")
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(exits, id: \.self) { exit in
+                    Button {
+                        Task { await controller.switchExit(exit) }
+                    } label: {
+                        HStack {
+                            if exit == controller.currentExit { Image(systemName: "checkmark") }
+                            Text(exit)
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("出口：\(controller.currentExit.isEmpty ? "—" : controller.currentExit)",
+                  systemImage: "server.rack")
+        }
+        .disabled(!controller.isRunning)
+    }
+
+    private var nodesMenu: some View {
+        Menu {
+            if controller.nodes.isEmpty {
+                Text("未获取到节点").foregroundStyle(.secondary)
+            }
+            ForEach(controller.nodes) { node in
+                Button {
+                    Task { await controller.switchExit(node.displayName) }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: node.ok ? "checkmark.circle.fill" : "xmark.circle")
+                            .foregroundStyle(node.ok ? .green : .secondary)
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(node.displayName)
+                            Text("\(node.transport) · \(node.rttMs) ms")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button {
+                Task { await controller.refreshNodes() }
+            } label: {
+                Label("刷新节点状态", systemImage: "arrow.clockwise")
+            }
+        } label: {
+            Label("节点（tsubasa://）", systemImage: "list.bullet")
+        }
+        .disabled(!controller.isRunning)
+    }
+
+    private var lanesMenu: some View {
+        Menu {
+            let lanes = controller.status?.lanes ?? []
+            let exits = controller.status?.exits ?? []
+            if lanes.isEmpty {
+                Text("当前配置没有 lanes").foregroundStyle(.secondary)
+            } else {
+                ForEach(lanes) { lane in
+                    Menu {
+                        ForEach(exits, id: \.self) { exit in
+                            Button {
+                                Task { await controller.switchExit(exit, lane: lane.name) }
+                            } label: {
+                                HStack {
+                                    if lane.exit == exit { Image(systemName: "checkmark") }
+                                    Text(exit)
+                                }
+                            }
+                        }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: lane.closed ? "exclamationmark.circle" : "circle.fill")
+                                .foregroundStyle(lane.closed ? .orange : .green)
+                            Text("\(lane.name) → \(lane.exit)")
+                        }
+                    }
+                }
+            }
+        } label: {
+            Label("Lane 线路", systemImage: "network")
+        }
+        .disabled(!controller.isRunning || (controller.status?.lanes?.isEmpty ?? true))
+    }
+
+    private var configMenu: some View {
+        Menu {
+            Button {
+                let url = URL(fileURLWithPath: controller.configPath)
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            } label: {
+                Label("在 Finder 中显示配置文件", systemImage: "folder")
+            }
+            .disabled(!FileManager.default.fileExists(atPath: controller.configPath))
+
+            Button {
+                NSWorkspace.shared.open(URL(fileURLWithPath: controller.configPath))
+            } label: {
+                Label("用文本编辑器打开配置", systemImage: "square.and.pencil")
+            }
+            .disabled(!FileManager.default.fileExists(atPath: controller.configPath))
+
+            Divider()
+            Button {
+                openWindow(id: "settings")
+            } label: {
+                Label("设置…", systemImage: "gearshape")
+            }
+        } label: {
+            Label("配置", systemImage: "doc.text")
+        }
+    }
+}
