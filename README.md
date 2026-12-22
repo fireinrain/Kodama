@@ -4,7 +4,14 @@ macOS 状态栏工具：控制 [yamabiko](https://github.com/AFK-in-RL/yamabiko)
 
 - 最低 **macOS 14**，**universal binary（arm64 + x86_64）**
 - SwiftUI + `MenuBarExtra`；Dock 图标可在设置里开关（默认显示）
-- 设计文档见 [`DESIGN.md`](DESIGN.md)，内核管理层设计见 [`CORE_MANAGER_DESIGN.md`](CORE_MANAGER_DESIGN.md)
+- 设计文档见 [`docs/DESIGN.md`](docs/DESIGN.md)，内核管理层设计见 [`docs/CORE_MANAGER_DESIGN.md`](docs/CORE_MANAGER_DESIGN.md)
+
+## 截图
+
+<p align="center">
+  <img src="docs/image.png" width="420" alt="菜单栏菜单">
+  <img src="docs/image2.png" width="420" alt="设置窗口">
+</p>
 
 ## 已实现
 
