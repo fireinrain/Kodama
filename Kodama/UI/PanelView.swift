@@ -127,6 +127,11 @@ struct PanelView: View {
                 }
             }
         }
+        .onChange(of: controller.mode) { _, _ in
+            // Switching proxy/adapter rewrites the configuration: keep the raw
+            // editor in step unless it has unsaved edits.
+            if !dirty { loadConfig() }
+        }
         .onChange(of: controller.bytesDownPerSec) { _, newValue in
             history.append((Double(newValue), Double(controller.bytesUpPerSec)))
             if history.count > 24 {
@@ -1464,6 +1469,7 @@ struct PanelView: View {
             fieldsNote = note.isEmpty ? tr("已保存。") : note
             loadRulesFromFields()
             controller.redetect()
+            if !dirty { loadConfig() }
             await loadNames()
         } catch {
             fieldsNote = error.localizedDescription
@@ -2329,6 +2335,7 @@ struct PanelView: View {
             numberEdits = [:]
             fieldsNote = note.isEmpty ? tr("已保存。") : note
             controller.redetect()
+            if !dirty { loadConfig() }
         } catch {
             fieldsNote = error.localizedDescription
         }
